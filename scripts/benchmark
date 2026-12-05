@@ -1,0 +1,7 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd "$(dirname "$0")/.."
+./scripts/build-engine
+mkdir -p build/bench
+"${JAVAC:-javac}" --release 21 -encoding UTF-8 -cp build/engine -d build/bench engine/bench/lab/*.java
+java -cp "build/engine:build/bench" lab.ReplayBenchmark "$@"
