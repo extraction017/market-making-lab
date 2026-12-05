@@ -10,15 +10,20 @@ public final class EngineTest {
     private static final Simulator.Config TIGHT = new Simulator.Config(2, 0, 0, 0);
     private static final Simulator.Config WIDE = new Simulator.Config(5, 0, 0, 0);
 
-    public static void main(String[] args) {
+    public static void main(String[] args) throws Exception {
         priceTimeAndPartialFills();
         cancelsAndPostOnly();
         seedAndCounterfactual();
+        guidedSweepCapturesPriority();
         accountingAndMarkouts();
         lessonsDemonstrateTradeOffs();
         batchMatchesIndividualRun();
         jsonEscapesControlCharacters();
-        System.out.println("7 engine checks passed");
+        ResearchTest.run();
+        SimulationExpansionTest.run();
+        ExperimentCliTest.run();
+        StockReplayTest.run();
+        System.out.println("27 engine checks passed");
     }
 
     private static void priceTimeAndPartialFills() {
@@ -62,9 +67,51 @@ public final class EngineTest {
             equal(point.reference(), other.reference());
             equal(point.flowSize(), other.flowSize());
             equal(point.aggressor(), other.aggressor());
+            equal(point.sweep().limit(), other.sweep().limit());
         }
         var identical = Simulator.compare(ADVERSE, 42, TIGHT, TIGHT);
         equal(identical.baseline(), identical.variant());
+    }
+
+    private static void guidedSweepCapturesPriority() {
+        var comparison = Simulator.compare(ADVERSE, 42, TIGHT, WIDE);
+        var baseline = comparison.baseline();
+        var variant = comparison.variant();
+        var informedBuy = baseline.points().get(8);
+        equal(BUY, informedBuy.aggressor());
+        equal(10_002, informedBuy.sweep().limit());
+        equal(10_002, informedBuy.sweep().askBefore());
+        equal(null, informedBuy.quoteAsk());
+        equal(4, informedBuy.sweep().makerFilled());
+        var widerAsk = variant.points().get(8).sweep();
+        equal(10_005, widerAsk.askBefore());
+        equal(0, widerAsk.makerFilled());
+
+        var queuedSell = variant.points().get(72);
+        equal(SELL, queuedSell.aggressor());
+        equal(queuedSell.sweep().limit(), queuedSell.sweep().bidBefore());
+        equal(3, queuedSell.sweep().queueAheadBefore());
+        equal(2, queuedSell.flowSize());
+        equal(0, queuedSell.sweep().executedAtBetterPrices());
+        equal(0, queuedSell.sweep().makerFilled());
+
+        var deeper = Simulator.compare(ADVERSE, 42, TIGHT, new Simulator.Config(6, 0, 0, 0)).variant().points().get(19);
+        equal(deeper.sweep().limit(), deeper.sweep().askBefore());
+        equal(deeper.flowSize(), deeper.sweep().executedAtBetterPrices());
+        equal(0, deeper.sweep().makerFilled());
+
+        var delayed = Simulator.compare(ADVERSE, 42, TIGHT, new Simulator.Config(1, 2000, 5, 0)).variant();
+        equal(null, delayed.points().get(6).sweep().askBefore());
+        equal(false, delayed.points().get(6).sweep().quoteRejected());
+        equal(null, delayed.points().get(10).sweep().askBefore());
+        equal(true, delayed.points().get(10).sweep().quoteRejected());
+
+        for (var fill : variant.fills()) {
+            var sweep = variant.points().get(fill.tick()).sweep();
+            equal(fill.price(), fill.side() == BUY ? sweep.bidBefore() : sweep.askBefore());
+            equal(fill.size(), sweep.makerFilled());
+            equal(fill.queueAheadBefore(), sweep.queueAheadBefore());
+        }
     }
 
     private static void accountingAndMarkouts() {

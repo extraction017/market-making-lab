@@ -21,14 +21,15 @@ public final class Server {
     public static void main(String[] args) throws IOException {
         int port = args.length == 0 ? 3000 : Integer.parseInt(args[0]);
         Path site = Path.of("web/dist").toAbsolutePath().normalize();
-        var server = HttpServer.create(new InetSocketAddress("0.0.0.0", port), 32);
+        var stockReplay = new StockReplayRoutes(AlpacaHistory.configured(System.getenv()));
+        var server = HttpServer.create(new InetSocketAddress(stockReplay.configured() ? "127.0.0.1" : "0.0.0.0", port), 32);
         server.setExecutor(Executors.newFixedThreadPool(Math.clamp(Runtime.getRuntime().availableProcessors(), 2, 8)));
-        server.createContext("/", exchange -> handle(exchange, site));
+        server.createContext("/", exchange -> handle(exchange, site, stockReplay));
         server.start();
         System.out.printf("Market Making Lab listening on port %d%n", port);
     }
 
-    private static void handle(HttpExchange exchange, Path site) throws IOException {
+    private static void handle(HttpExchange exchange, Path site, StockReplayRoutes stockReplay) throws IOException {
         try (exchange) {
             if (!exchange.getRequestMethod().equals("GET")) {
                 exchange.getResponseHeaders().set("Allow", "GET");
@@ -38,9 +39,15 @@ public final class Server {
 
             String path = exchange.getRequestURI().getPath();
             try {
+                if (path.startsWith("/api/stock-replay/")) {
+                    stockReplay.serve(exchange, query(exchange.getRequestURI().getRawQuery()));
+                    return;
+                }
                 switch (path) {
                     case "/api/health" -> json(exchange, 200, new Message("ok"));
-                    case "/api/compare", "/api/batch" -> compare(exchange, path.endsWith("/batch"));
+                    case "/api/compare", "/api/batch", "/api/research", "/api/attribution",
+                         "/api/event-study", "/api/market", "/api/stress" ->
+                            json(exchange, 200, SimulationRequests.evaluate(path.substring(5), query(exchange.getRequestURI().getRawQuery())));
                     default -> {
                         if (path.startsWith("/api/")) {
                             json(exchange, 404, new Message("Unknown endpoint"));
@@ -50,35 +57,9 @@ public final class Server {
                     }
                 }
             } catch (IllegalArgumentException ex) {
-                json(exchange, 400, new Message("Invalid scenario, seed, or quote settings"));
+                json(exchange, 400, new Message("Invalid simulation settings"));
             }
         }
-    }
-
-    private static void compare(HttpExchange exchange, boolean batch) throws IOException {
-        Map<String, String> query = query(exchange.getRequestURI().getRawQuery());
-        var scenario = Tape.Scenario.valueOf(query.getOrDefault("scenario", "ADVERSE"));
-        long seed = Long.parseLong(query.getOrDefault("seed", "42"));
-        if (seed < 0 || seed > 999_999_999) {
-            throw new IllegalArgumentException("Seed is out of range");
-        }
-        var a = config(query, "a", 2);
-        var b = config(query, "b", 5);
-        Object result = batch
-                ? Simulator.batch(scenario, seed, number(query, "count", 20), a, b)
-                : Simulator.compare(scenario, seed, a, b);
-        json(exchange, 200, result);
-    }
-
-    private static Simulator.Config config(Map<String, String> query, String prefix, int spread) {
-        return new Simulator.Config(number(query, prefix + "Spread", spread),
-                number(query, prefix + "Latency", 0), number(query, prefix + "Skew", 0),
-                number(query, prefix + "Fee", 0));
-    }
-
-    private static int number(Map<String, String> query, String key, int fallback) {
-        String value = query.get(key);
-        return value == null ? fallback : Integer.parseInt(value);
     }
 
     private static Map<String, String> query(String raw) {
@@ -112,6 +93,9 @@ public final class Server {
             case "woff2" -> "font/woff2";
             default -> "application/octet-stream";
         };
+        if (path.equals("/stock-offline.js")) {
+            exchange.getResponseHeaders().set("Cache-Control", "no-cache");
+        }
         send(exchange, 200, mime, Files.readAllBytes(file));
     }
 

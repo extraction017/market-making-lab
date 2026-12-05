@@ -12,18 +12,28 @@ final class Tape {
     static final int START_PRICE = 10_000;
 
     enum Scenario {
-        ADVERSE, QUEUE, INVENTORY, LATENCY
+        ADVERSE, QUEUE, INVENTORY, LATENCY, REGIME
     }
 
-    record Frame(int tick, int reference, Side aggressor, int reach, int size, int depth, boolean informed) {}
+    record Liquidity(int depth, int inside, int middle, int outside, boolean refresh) {}
+    record Frame(int tick, int reference, Side aggressor, int reach, int size, boolean informed,
+                 Liquidity liquidity, int regime) {}
 
     private Tape() {}
 
     static List<Frame> generate(Scenario scenario, long seed) {
+        return generate(scenario, seed, null);
+    }
+
+    static List<Frame> generate(Scenario scenario, long seed, MarketProgram market) {
+        if (scenario == Scenario.REGIME) {
+            return (market == null ? MarketProgram.standard() : market).generate(seed);
+        }
         var random = new SplittableRandom(seed);
         List<Frame> tape = new ArrayList<>(LENGTH);
         int mid = START_PRICE;
         int impulse = 1;
+        int previous = 0;
 
         for (int tick = 0; tick < LENGTH; tick++) {
             int phase = tick % 20;
@@ -68,8 +78,12 @@ final class Tape {
                         size += 3;
                     }
                 }
+                case REGIME -> throw new IllegalStateException("Regime tape requires a market program");
             }
-            tape.add(new Frame(tick, mid, side, reach, size, depth, informed));
+            int inside = scenario == Scenario.QUEUE ? 2 : 5;
+            boolean refresh = mid != previous || (scenario != Scenario.QUEUE && tick % 5 == 0);
+            tape.add(new Frame(tick, mid, side, reach, size, informed, new Liquidity(depth, inside, 8, 11, refresh), -1));
+            previous = mid;
         }
         return List.copyOf(tape);
     }

@@ -4,6 +4,7 @@ import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.function.Consumer;
 
 import static lab.Book.Side;
 import static lab.Tape.Frame;
@@ -12,7 +13,11 @@ import static lab.Tape.Scenario;
 final class Simulator {
     static final int MARKOUT_TICKS = 8;
 
-    record Config(int halfSpread, int latencyMs, int skew, int feeBps) {
+    record Config(int halfSpread, int latencyMs, int skew, int feeBps, QuotePolicy policy) {
+        Config(int halfSpread, int latencyMs, int skew, int feeBps) {
+            this(halfSpread, latencyMs, skew, feeBps, QuotePolicy.DEFAULT);
+        }
+
         Config {
             if (halfSpread < 1 || halfSpread > 12 || latencyMs < 0 || latencyMs > 2000 ||
                     skew < 0 || skew > 5 || feeBps < 0 || feeBps > 5) {
@@ -25,62 +30,109 @@ final class Simulator {
                 Integer futureReference, Integer markout, boolean informed, long orderId,
                 int queueAheadBefore) {}
 
+    record Sweep(Integer bidBefore, Integer askBefore, int limit, int queueAheadBefore,
+                 int executedAtBetterPrices, int makerFilled, boolean quoteRejected) {}
+
+    enum QuoteAction { POSTED, KEPT, REPRICED, REFRESHED, RESIZED, RISK_LIMITED, REJECTED }
+    record Decision(int tick, int dueTick, int inventory, int bid, int ask, int size, QuoteSignal.Reading signal) {}
+    record QuoteState(long id, int price, int remaining, int postedTick) {}
+    record QuoteUpdate(QuoteAction action, int capacity, QuoteState previous, QuoteState live) {}
+    record Arrival(Decision decision, QuoteUpdate bid, QuoteUpdate ask) {}
+    record Accounting(long cashFixed, long execution, long revaluation, double fees) {}
+    record StudyPoint(double pnl, int inventory, int makerSize) {}
+    record Trace(Decision decision, Arrival arrival, QuoteState bidAfter, QuoteState askAfter,
+                 List<Book.Trade> trades, int unmatched, Accounting accounting) {}
+
     record Point(int tick, int reference, double pnl, int inventory, Integer quoteBid,
                  Integer quoteAsk, int bidAhead, int askAhead, Side aggressor, int flowSize,
-                 boolean informed, List<Book.Level> bids, List<Book.Level> asks) {}
+                 boolean informed, int regime, boolean backgroundRefreshed,
+                 List<Book.Level> bids, List<Book.Level> asks, Sweep sweep, Trace trace) {}
 
     record Metrics(int fills, int volume, double pnl, Double markout, int markedVolume,
                    int peakInventory, int finalInventory, double fees, long executionEdge,
-                   long inventoryRevaluation) {}
+                   long inventoryRevaluation, double maxDrawdown) {}
 
-    record Run(Config config, List<Point> points, List<Fill> fills, Metrics metrics) {}
-    record Comparison(Scenario scenario, long seed, int tickMs, int markoutMs, Run baseline, Run variant) {}
+    record Run(Config config, List<Point> points, List<Fill> fills, Metrics metrics,
+               Diagnostics.Report diagnostics, TerminalBook terminal) {}
+    record Comparison(Scenario scenario, long seed, int tickMs, int markoutMs, MarketProgram market,
+                      Run baseline, Run variant, ReplayManifest manifest, PairAudit.Audit audit) {}
     record SeedResult(long seed, double baselinePnl, double variantPnl, double delta) {}
     record Batch(List<SeedResult> seeds, double meanDelta, double medianDelta, int variantWins) {}
-
-    private record Quote(int dueTick, int bid, int ask, int size) {}
 
     private static final class WorkingQuote {
         final Side side;
         long id;
         int price;
+        int postedTick;
+        boolean rejected;
 
         WorkingQuote(Side side) {
             this.side = side;
         }
 
-        void update(Book book, int target, int size) {
-            if (book.contains(id) && price == target) {
-                return;
+        QuoteUpdate update(Book book, int target, int capacity, int tick, QuotePolicy policy, boolean capture) {
+            QuoteState previous = capture ? state(book) : null;
+            QuoteAction action;
+            int remaining = book.remaining(id);
+            if (capacity == 0) {
+                book.cancel(id);
+                id = 0;
+                rejected = false;
+                action = QuoteAction.RISK_LIMITED;
+            } else if (remaining > 0 && remaining <= capacity && !policy.expired(postedTick, tick)
+                    && Math.abs(price - target) < policy.repriceTicks()) {
+                action = QuoteAction.KEPT;
+            } else {
+                action = remaining == 0 ? QuoteAction.POSTED : remaining > capacity ? QuoteAction.RESIZED
+                        : Math.abs(price - target) >= policy.repriceTicks() ? QuoteAction.REPRICED : QuoteAction.REFRESHED;
+                book.cancel(id);
+                id = book.post(side, target, capacity, true);
+                price = target;
+                postedTick = tick;
+                rejected = id == 0;
+                if (rejected) action = QuoteAction.REJECTED;
             }
-            book.cancel(id);
-            id = book.post(side, target, size, true);
-            price = target;
+            return capture ? new QuoteUpdate(action, capacity, previous, state(book)) : null;
         }
 
         Integer activePrice(Book book) {
             return book.contains(id) ? price : null;
+        }
+
+        QuoteState state(Book book) {
+            int remaining = book.remaining(id);
+            return remaining == 0 ? null : new QuoteState(id, price, remaining, postedTick);
         }
     }
 
     private Simulator() {}
 
     static Comparison compare(Scenario scenario, long seed, Config baseline, Config variant) {
-        var tape = Tape.generate(scenario, seed);
-        return new Comparison(scenario, seed, Tape.TICK_MS, Tape.TICK_MS * MARKOUT_TICKS,
-                run(tape, baseline, scenario, true), run(tape, variant, scenario, true));
+        return compare(scenario, seed, baseline, variant, null);
+    }
+
+    static Comparison compare(Scenario scenario, long seed, Config baseline, Config variant, MarketProgram market) {
+        var tape = Tape.generate(scenario, seed, market);
+        var a = run(tape, baseline, true);
+        var b = baseline.equals(variant) ? a : run(tape, variant, true);
+        return new Comparison(scenario, seed, Tape.TICK_MS, Tape.TICK_MS * MARKOUT_TICKS, market,
+                a, b, ReplayManifest.build(tape, a, b), PairAudit.compare(a, b));
     }
 
     static Batch batch(Scenario scenario, long firstSeed, int count, Config baseline, Config variant) {
+        return batch(scenario, firstSeed, count, baseline, variant, null);
+    }
+
+    static Batch batch(Scenario scenario, long firstSeed, int count, Config baseline, Config variant, MarketProgram market) {
         if (count < 1 || count > 40) {
             throw new IllegalArgumentException("Batch size must be between 1 and 40");
         }
         var results = new ArrayList<SeedResult>(count);
         for (int i = 0; i < count; i++) {
             long seed = firstSeed + i;
-            var tape = Tape.generate(scenario, seed);
-            double a = run(tape, baseline, scenario, false).metrics().pnl();
-            double b = run(tape, variant, scenario, false).metrics().pnl();
+            var tape = Tape.generate(scenario, seed, market);
+            double a = summarize(tape, baseline).pnl();
+            double b = summarize(tape, variant).pnl();
             results.add(new SeedResult(seed, a, b, b - a));
         }
         double[] deltas = results.stream().mapToDouble(SeedResult::delta).sorted().toArray();
@@ -89,11 +141,25 @@ final class Simulator {
                 (int) Arrays.stream(deltas).filter(delta -> delta > 0).count());
     }
 
-    private static Run run(List<Frame> tape, Config config, Scenario scenario, boolean capture) {
+    static Metrics summarize(List<Frame> tape, Config config) {
+        return run(tape, config, false).metrics();
+    }
+
+    static List<StudyPoint> study(List<Frame> tape, Config config) {
+        var points = new ArrayList<StudyPoint>(tape.size());
+        run(tape, config, false, points::add);
+        return points;
+    }
+
+    private static Run run(List<Frame> tape, Config config, boolean capture) {
+        return run(tape, config, capture, null);
+    }
+
+    private static Run run(List<Frame> tape, Config config, boolean capture, Consumer<StudyPoint> study) {
         Book book = new Book();
         WorkingQuote bid = new WorkingQuote(Side.BUY);
         WorkingQuote ask = new WorkingQuote(Side.SELL);
-        var pending = new ArrayDeque<Quote>();
+        var pending = new ArrayDeque<Decision>();
         var background = new ArrayList<Long>();
         var points = new ArrayList<Point>();
         var fills = new ArrayList<Fill>();
@@ -107,24 +173,29 @@ final class Simulator {
         long fees = 0;
         long executionEdge = 0;
         long inventoryRevaluation = 0;
+        double highWater = 0;
+        double maxDrawdown = 0;
         int previous = 0;
         int delay = (config.latencyMs() + Tape.TICK_MS - 1) / Tape.TICK_MS;
+        QuotePolicy policy = config.policy();
+        QuoteSignal signals = new QuoteSignal();
 
         for (Frame frame : tape) {
             int mid = frame.reference();
             int tick = frame.tick();
+            int move = tick == 0 ? 0 : mid - previous;
             if (tick > 0) {
-                inventoryRevaluation += (long) inventory * (mid - previous);
+                inventoryRevaluation += (long) inventory * move;
             }
-            if (mid != previous || (scenario != Scenario.QUEUE && tick % 5 == 0)) {
+            var liquidity = frame.liquidity();
+            if (liquidity.refresh()) {
                 for (long id : background) {
                     book.cancel(id);
                 }
                 background.clear();
-                int inside = scenario == Scenario.QUEUE ? 2 : 5;
                 for (Side side : Side.values()) {
-                    for (int offset : new int[]{inside, 8, 11}) {
-                        long id = book.post(side, mid - side.sign * offset, frame.depth(), false);
+                    for (int offset : new int[]{liquidity.inside(), liquidity.middle(), liquidity.outside()}) {
+                        long id = book.post(side, mid - side.sign * offset, liquidity.depth(), false);
                         if (id != 0) {
                             background.add(id);
                         }
@@ -135,20 +206,39 @@ final class Simulator {
 
             // Decisions observe the current reference and previous inventory before incoming flow.
             int tilt = Math.clamp(inventory * config.skew() / 4, -10, 10);
-            int bidDistance = Math.max(1, config.halfSpread() + tilt);
-            int askDistance = Math.max(1, config.halfSpread() - tilt);
-            pending.add(new Quote(tick + delay, mid - bidDistance, mid + askDistance, 4));
+            QuoteSignal.Reading signal = signals.read(policy.adaptiveMode());
+            int center = mid + signal.centerShift();
+            int spread = config.halfSpread() + signal.extraSpread();
+            int bidDistance = Math.max(1, spread + tilt);
+            int askDistance = Math.max(1, spread - tilt);
+            var decision = new Decision(tick, tick + delay, inventory, center - bidDistance, center + askDistance,
+                    policy.orderSize(), signal);
+            pending.add(decision);
+            Arrival arrival = null;
             while (!pending.isEmpty() && pending.peek().dueTick() <= tick) {
-                Quote quote = pending.remove();
-                bid.update(book, quote.bid(), quote.size());
-                ask.update(book, quote.ask(), quote.size());
+                Decision due = pending.remove();
+                QuoteUpdate bidUpdate = bid.update(book, due.bid(), policy.capacity(Side.BUY, inventory), tick, policy, capture);
+                QuoteUpdate askUpdate = ask.update(book, due.ask(), policy.capacity(Side.SELL, inventory), tick, policy, capture);
+                if (capture) arrival = new Arrival(due, bidUpdate, askUpdate);
             }
 
-            int bidAheadBefore = capture ? book.ahead(bid.id) : 0;
-            int askAheadBefore = capture ? book.ahead(ask.id) : 0;
+            // Capture the live quotes after due updates and before the aggressor can remove them.
+            Integer bidBefore = capture ? bid.activePrice(book) : null;
+            Integer askBefore = capture ? ask.activePrice(book) : null;
+            WorkingQuote resting = frame.aggressor() == Side.BUY ? ask : bid;
+            Integer restingPrice = frame.aggressor() == Side.BUY ? askBefore : bidBefore;
+            int aheadBefore = capture ? book.ahead(resting.id) : 0;
             int limit = mid + frame.aggressor().sign * frame.reach();
-            for (Book.Trade trade : book.take(frame.aggressor(), limit, frame.size())) {
+            int executedAtBetterPrices = 0;
+            int makerFilled = 0;
+            var trades = book.take(frame.aggressor(), limit, frame.size());
+            int unmatched = frame.size();
+            for (Book.Trade trade : trades) {
+                unmatched -= trade.size();
                 if (!trade.strategy()) {
+                    if (restingPrice != null && (trade.price() - restingPrice) * frame.aggressor().sign < 0) {
+                        executedAtBetterPrices += trade.size();
+                    }
                     continue;
                 }
                 int signedSize = trade.makerSide().sign * trade.size();
@@ -160,6 +250,7 @@ final class Simulator {
                 executionEdge += (long) signedSize * (mid - trade.price());
                 volume += trade.size();
                 fillCount++;
+                makerFilled += trade.size();
 
                 int futureTick = tick + MARKOUT_TICKS;
                 Integer future = futureTick < tape.size() ? tape.get(futureTick).reference() : null;
@@ -170,16 +261,24 @@ final class Simulator {
                 }
                 if (capture) {
                     fills.add(new Fill(tick, trade.makerSide(), trade.price(), trade.size(), mid, future,
-                            markout, frame.informed(), trade.restingId(),
-                            trade.makerSide() == Side.BUY ? bidAheadBefore : askAheadBefore));
+                            markout, frame.informed(), trade.restingId(), aheadBefore));
                 }
             }
 
+            signals.observe(frame, move);
+            double pnl = equity(cash, inventory, mid);
+            highWater = Math.max(highWater, pnl);
+            maxDrawdown = Math.max(maxDrawdown, highWater - pnl);
+            if (study != null) study.accept(new StudyPoint(pnl, inventory, makerFilled));
             if (capture) {
-                points.add(new Point(tick, mid, equity(cash, inventory, mid), inventory,
+                points.add(new Point(tick, mid, pnl, inventory,
                         bid.activePrice(book), ask.activePrice(book), book.ahead(bid.id), book.ahead(ask.id),
-                        frame.aggressor(), frame.size(), frame.informed(),
-                        book.depth(Side.BUY, 5), book.depth(Side.SELL, 5)));
+                        frame.aggressor(), frame.size(), frame.informed(), frame.regime(), liquidity.refresh(),
+                        book.depth(Side.BUY, 5), book.depth(Side.SELL, 5),
+                        new Sweep(bidBefore, askBefore, limit, aheadBefore, executedAtBetterPrices,
+                                makerFilled, resting.rejected),
+                        new Trace(decision, arrival, bid.state(book), ask.state(book), List.copyOf(trades), unmatched,
+                                new Accounting(cash, executionEdge, inventoryRevaluation, fees / 10_000.0))));
             }
         }
 
@@ -187,7 +286,8 @@ final class Simulator {
         Double meanMarkout = markedVolume == 0 ? null : (double) totalMarkout / markedVolume;
         return new Run(config, List.copyOf(points), List.copyOf(fills),
                 new Metrics(fillCount, volume, pnl, meanMarkout, markedVolume, peak, inventory, fees / 10_000.0,
-                        executionEdge, inventoryRevaluation));
+                        executionEdge, inventoryRevaluation, maxDrawdown), capture ? Diagnostics.analyze(points, fills) : null,
+                capture ? TerminalBook.capture(book, tape.getLast().reference(), inventory) : null);
     }
 
     private static double equity(long cash, int inventory, int reference) {

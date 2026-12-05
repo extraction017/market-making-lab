@@ -3,6 +3,13 @@ package lab;
 import java.lang.reflect.RecordComponent;
 
 final class Json {
+    private static final ClassValue<RecordComponent[]> RECORD_FIELDS = new ClassValue<>() {
+        @Override
+        protected RecordComponent[] computeValue(Class<?> type) {
+            return type.getRecordComponents();
+        }
+    };
+
     private Json() {}
 
     static String encode(Object value) {
@@ -37,7 +44,7 @@ final class Json {
 
     private static void writeRecord(Record value, StringBuilder out) {
         out.append('{');
-        RecordComponent[] fields = value.getClass().getRecordComponents();
+        RecordComponent[] fields = RECORD_FIELDS.get(value.getClass());
         for (int i = 0; i < fields.length; i++) {
             if (i > 0) {
                 out.append(',');

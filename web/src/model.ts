@@ -1,4 +1,6 @@
-export type Scenario = 'ADVERSE' | 'QUEUE' | 'INVENTORY' | 'LATENCY'
+import { encodeMarket, type MarketProgram } from './market/program'
+
+export type Scenario = 'ADVERSE' | 'QUEUE' | 'INVENTORY' | 'LATENCY' | 'REGIME'
 export type Side = 'BUY' | 'SELL'
 export type Mode = 'pnl' | 'reference' | 'inventory'
 export type RunKey = 'baseline' | 'variant'
@@ -8,7 +10,21 @@ export interface Config {
   latencyMs: number
   skew: number
   feeBps: number
+  policy: QuotePolicy
 }
+
+export interface QuotePolicy {
+  orderSize: number
+  positionLimit: number
+  repriceTicks: number
+  maxQuoteAgeMs: number
+  adaptiveMode: number
+}
+
+export const defaultPolicy: QuotePolicy = { orderSize: 4, positionLimit: 0, repriceTicks: 1, maxQuoteAgeMs: 0, adaptiveMode: 0 }
+export const signalNames = ['Fixed quote', 'Volatility widening', 'Flow tilt', 'Widening and tilt']
+
+export const halfSpreadSetting = { key: 'halfSpread', label: 'Half-spread', unit: 'ticks', min: 1, max: 12, step: 1 } as const
 
 export interface Level {
   price: number
@@ -28,8 +44,73 @@ export interface Point {
   aggressor: Side
   flowSize: number
   informed: boolean
+  regime: number
+  backgroundRefreshed: boolean
   bids: Level[]
   asks: Level[]
+  sweep: {
+    bidBefore: number | null
+    askBefore: number | null
+    limit: number
+    queueAheadBefore: number
+    executedAtBetterPrices: number
+    makerFilled: number
+    quoteRejected: boolean
+  }
+  trace: Trace
+}
+
+export type QuoteAction = 'POSTED' | 'KEPT' | 'REPRICED' | 'REFRESHED' | 'RESIZED' | 'RISK_LIMITED' | 'REJECTED'
+
+export interface Decision {
+  tick: number
+  dueTick: number
+  inventory: number
+  bid: number
+  ask: number
+  size: number
+  signal: SignalReading
+}
+
+export interface SignalReading {
+  events: number
+  totalUnits: number
+  signedUnits: number
+  meanAbsoluteMove: number
+  centerShift: number
+  extraSpread: number
+}
+
+export interface QuoteState {
+  id: number
+  price: number
+  remaining: number
+  postedTick: number
+}
+
+export interface QuoteUpdate {
+  action: QuoteAction
+  capacity: number
+  previous: QuoteState | null
+  live: QuoteState | null
+}
+
+export interface TraceTrade {
+  restingId: number
+  makerSide: Side
+  price: number
+  size: number
+  strategy: boolean
+}
+
+export interface Trace {
+  decision: Decision
+  arrival: { decision: Decision; bid: QuoteUpdate; ask: QuoteUpdate } | null
+  bidAfter: QuoteState | null
+  askAfter: QuoteState | null
+  trades: TraceTrade[]
+  unmatched: number
+  accounting: { cashFixed: number; execution: number; revaluation: number; fees: number }
 }
 
 export interface Fill {
@@ -56,6 +137,7 @@ export interface Metrics {
   fees: number
   executionEdge: number
   inventoryRevaluation: number
+  maxDrawdown: number
 }
 
 export interface Run {
@@ -63,6 +145,56 @@ export interface Run {
   points: Point[]
   fills: Fill[]
   metrics: Metrics
+  diagnostics: DiagnosticsReport
+  terminal: TerminalBook
+}
+
+export interface TerminalBook {
+  reference: number
+  inventory: number
+  bids: { price: number; size: number }[]
+  asks: { price: number; size: number }[]
+}
+
+export type Cohort = 'ALL' | 'INFORMED' | 'ORDINARY' | 'MAKER_BUY' | 'MAKER_SELL'
+
+export interface Horizon {
+  ms: number
+  fills: number
+  volume: number
+  missingVolume: number
+  mean: number | null
+  median: number | null
+  p10: number | null
+  negativeShare: number | null
+}
+
+export interface FlowProfile {
+  kind: 'INFORMED' | 'ORDINARY'
+  events: number
+  submitted: number
+  traded: number
+  makerVolume: number
+  withinLimit: number
+  makerEvents: number
+  blockedByPriority: number
+  missingQuote: number
+}
+
+export interface RiskProfile {
+  maxLong: number
+  maxShort: number
+  meanAbsoluteInventory: number
+  drawdownTicks: number
+  drawdownPeakTick: number
+  drawdownTroughTick: number
+  maxDrawdown: number
+}
+
+export interface DiagnosticsReport {
+  markouts: { cohort: Cohort; volume: number; horizons: Horizon[] }[]
+  flows: FlowProfile[]
+  risk: RiskProfile
 }
 
 export interface Comparison {
@@ -70,8 +202,53 @@ export interface Comparison {
   seed: number
   tickMs: number
   markoutMs: number
+  market: MarketProgram | null
   baseline: Run
   variant: Run
+  manifest: ReplayManifest
+  audit: PairAudit
+}
+
+export type MatchOutcome = 'NO_FLOW' | 'WAITING_FOR_QUOTE' | 'RISK_LIMIT' | 'POST_ONLY_REJECTION'
+  | 'LIMIT_MISSED' | 'BETTER_PRICE' | 'QUEUE_AHEAD' | 'FILLED'
+
+export interface SideResult {
+  matching: MatchOutcome
+  quote: number | null
+  filled: number
+  queueAhead: number
+  betterPriceUnits: number
+}
+
+export interface PairEvent {
+  tick: number
+  incoming: Side
+  size: number
+  limit: number
+  baseline: SideResult
+  variant: SideResult
+  pnlGap: number
+  changeInGap: number
+  execution: number
+  revaluation: number
+  fees: number
+  inventoryGap: number
+}
+
+export interface PairAudit {
+  events: PairEvent[]
+  fillVolumeDivergences: number
+  quoteDivergences: number
+  peakGapTick: number
+  biggestStepTick: number
+  cumulativeGap: number
+}
+
+export interface ReplayManifest {
+  version: number
+  tapeSha256: string
+  baselineSha256: string
+  variantSha256: string
 }
 
 export interface Batch {
@@ -86,16 +263,11 @@ export interface Setup {
   seed: number
   a: Config
   b: Config
-}
-
-export interface SavedRun {
-  id: string
-  savedAt: string
-  setup: Setup
+  market?: MarketProgram
 }
 
 function config(halfSpread: number, latencyMs = 0, skew = 0): Config {
-  return { halfSpread, latencyMs, skew, feeBps: 0 }
+  return { halfSpread, latencyMs, skew, feeBps: 0, policy: defaultPolicy }
 }
 
 export const lessons = {
@@ -135,6 +307,15 @@ export const lessons = {
     a: config(2),
     b: config(2, 750),
   },
+  REGIME: {
+    title: 'Market regimes',
+    question: 'Does the quote rule hold up when the tape changes?',
+    description: 'The synthetic tape passes through consecutive market regimes. Use Market Studio to change the price process, flow and background liquidity in each phase.',
+    prompt: 'Which run will have the higher session P&L?',
+    measurement: 'Inspect the same seeds across market conditions and compare execution edge, risk and tail outcomes.',
+    a: config(2),
+    b: config(4, 250, 1),
+  },
 } satisfies Record<Scenario, {
   title: string
   question: string
@@ -152,16 +333,26 @@ export function preset(scenario: Scenario, seed = 42): Setup {
   return { scenario, seed, a: { ...a }, b: { ...b } }
 }
 
-export function endpoint(kind: 'compare' | 'batch', setup: Setup): string {
+export function setupParams(setup: Setup): URLSearchParams {
   const params = new URLSearchParams({ scenario: setup.scenario, seed: String(setup.seed) })
+  if (setup.scenario === 'REGIME' && setup.market) params.set('market', encodeMarket(setup.market))
   for (const prefix of ['a', 'b'] as const) {
     const config = setup[prefix]
     params.set(prefix + 'Spread', String(config.halfSpread))
     params.set(prefix + 'Latency', String(config.latencyMs))
     params.set(prefix + 'Skew', String(config.skew))
     params.set(prefix + 'Fee', String(config.feeBps))
+    params.set(prefix + 'Size', String(config.policy.orderSize))
+    params.set(prefix + 'PositionLimit', String(config.policy.positionLimit))
+    params.set(prefix + 'Reprice', String(config.policy.repriceTicks))
+    params.set(prefix + 'MaxAge', String(config.policy.maxQuoteAgeMs))
+    params.set(prefix + 'Adaptation', String(config.policy.adaptiveMode))
   }
-  return '/api/' + kind + '?' + params
+  return params
+}
+
+export function endpoint(kind: 'compare' | 'batch', setup: Setup): string {
+  return '/api/' + kind + '?' + setupParams(setup)
 }
 
 export function winner(comparison: Comparison): RunKey | 'draw' | 'unavailable' {
@@ -174,6 +365,9 @@ export function winner(comparison: Comparison): RunKey | 'draw' | 'unavailable' 
       break
     case 'INVENTORY':
       difference = a.peakInventory - b.peakInventory
+      break
+    case 'REGIME':
+      difference = b.pnl - a.pnl
       break
     default:
       if (a.markout === null || b.markout === null) return 'unavailable'
@@ -197,29 +391,4 @@ export function price(ticks: number | null): string {
 
 export function time(tick: number, tickMs: number): string {
   return ((tick * tickMs) / 1000).toFixed(2) + ' s'
-}
-
-const STORAGE_KEY = 'market-making-lab.setups.v1'
-
-export function readLibrary(): SavedRun[] {
-  try {
-    const raw = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? '[]')
-    if (!Array.isArray(raw)) return []
-    return raw.filter((entry): entry is SavedRun =>
-      typeof entry?.id === 'string' && typeof entry?.savedAt === 'string' &&
-      scenarioIds.includes(entry.setup?.scenario) && Number.isInteger(entry.setup?.seed) &&
-      entry.setup?.a && entry.setup?.b
-    ).slice(0, 12)
-  } catch {
-    return []
-  }
-}
-
-export function storeLibrary(library: SavedRun[]): boolean {
-  try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(library))
-    return true
-  } catch {
-    return false
-  }
 }

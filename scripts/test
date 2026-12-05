@@ -4,4 +4,8 @@ cd "$(dirname "$0")/.."
 ./scripts/build-engine
 mkdir -p build/test
 "${JAVAC:-javac}" --release 21 -encoding UTF-8 -cp build/engine -d build/test engine/test/lab/*.java
-java -cp "build/engine:build/test" lab.EngineTest
+case "$(uname -s)" in
+  MINGW*|MSYS*|CYGWIN*) classpath='build/engine;build/test' ;;
+  *) classpath='build/engine:build/test' ;;
+esac
+java -cp "$classpath" lab.EngineTest
