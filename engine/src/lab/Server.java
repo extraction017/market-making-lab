@@ -19,9 +19,12 @@ public final class Server {
     private Server() {}
 
     public static void main(String[] args) throws IOException {
-        int port = args.length == 0 ? 3000 : Integer.parseInt(args[0]);
+        int option = args.length == 0 || args[0].equals("--paper") ? 0 : 1;
+        int port = option == 0 ? 3000 : Integer.parseInt(args[0]);
+        boolean paper = args.length == option + 1 && args[option].equals("--paper");
+        if (!paper && args.length != option) throw new IllegalArgumentException("Usage is Server [port] [--paper]");
         Path site = Path.of("web/dist").toAbsolutePath().normalize();
-        var stockReplay = new StockReplayRoutes(AlpacaHistory.configured(System.getenv()));
+        var stockReplay = new StockReplayRoutes(paper ? AlpacaHistory.paperFromConsole() : AlpacaHistory.configured(System.getenv()));
         var server = HttpServer.create(new InetSocketAddress(stockReplay.configured() ? "127.0.0.1" : "0.0.0.0", port), 32);
         server.setExecutor(Executors.newFixedThreadPool(Math.clamp(Runtime.getRuntime().availableProcessors(), 2, 8)));
         server.createContext("/", exchange -> handle(exchange, site, stockReplay));
