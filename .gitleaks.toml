@@ -1,0 +1,18 @@
+[extend]
+useDefault = true
+
+[[rules]]
+id = "alpaca-key-id"
+description = "Alpaca paper or live API key ID"
+regex = '''\b(?:PK|AK)[A-Z0-9]{18}\b'''
+
+[[rules]]
+id = "alpaca-credential-literal"
+description = "Literal value assigned to an Alpaca credential variable or header"
+regex = '''(?im)\bAPCA[_-]API[_-](?:KEY[_-]ID|SECRET[_-]KEY)["'`]?[ \t\r\n]*[=,:][ \t\r\n]*["']?([a-z0-9_+/=\-]{8,})(?:["']|[ \t]*(?:#[^\r\n]*)?\r?$)'''
+secretGroup = 1
+keywords = ["apca_api_", "apca-api-"]
+
+[[rules.allowlists]]
+regexTarget = "secret"
+regexes = ['''(?i)^APCA[_-]API[_-](?:KEY[_-]ID|SECRET[_-]KEY)$''']

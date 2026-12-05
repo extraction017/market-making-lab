@@ -14,6 +14,7 @@ import java.time.LocalDate;
 import java.time.LocalTime;
 import java.time.DateTimeException;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Comparator;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -86,6 +87,27 @@ final class AlpacaHistory {
     static AlpacaHistory configured(Map<String, String> environment) {
         String key = environment.getOrDefault("APCA_API_KEY_ID", "");
         String secret = environment.getOrDefault("APCA_API_SECRET_KEY", "");
+        return configured(key, secret, !"live".equals(environment.get("MML_ALPACA_CALENDAR")));
+    }
+
+    static AlpacaHistory paperFromConsole() {
+        var console = System.console();
+        if (console == null) throw new IllegalStateException("Start paper mode from an interactive terminal.");
+        char[] key = console.readPassword("Alpaca paper key ID > ");
+        char[] secret = null;
+        try {
+            if (key == null) throw new IllegalArgumentException("Both Alpaca paper credentials are required.");
+            secret = console.readPassword("Alpaca paper secret > ");
+            AlpacaHistory history = secret == null ? null : configured(new String(key), new String(secret), true);
+            if (history == null) throw new IllegalArgumentException("Both Alpaca paper credentials are required.");
+            return history;
+        } finally {
+            if (key != null) Arrays.fill(key, '\0');
+            if (secret != null) Arrays.fill(secret, '\0');
+        }
+    }
+
+    private static AlpacaHistory configured(String key, String secret, boolean paperCalendar) {
         if (key.isBlank() || secret.isBlank()) return null;
         var client = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(10)).build();
         return new AlpacaHistory((host, route, query) -> {
@@ -105,7 +127,7 @@ final class AlpacaHistory {
                 if (bytes.length > 8_000_000) throw new IOException("The feed response exceeded the page size limit.");
                 return JsonInput.parse(new String(bytes, StandardCharsets.UTF_8));
             }
-        }, Clock.systemUTC(), !"live".equals(environment.get("MML_ALPACA_CALENDAR")));
+        }, Clock.systemUTC(), paperCalendar);
     }
 
     LocalDate today() {

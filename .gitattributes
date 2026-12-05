@@ -1,0 +1,3 @@
+/.githooks/* text eol=lf
+/scripts/check-secrets text eol=lf
+/scripts/test-secret-scan text eol=lf
