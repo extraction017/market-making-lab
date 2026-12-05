@@ -2,4 +2,4 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 ./scripts/build-engine
-exec java -cp build/engine lab.Server "${1:-3000}"
+exec java -cp build/engine lab.Server "$@"

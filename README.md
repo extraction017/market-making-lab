@@ -29,7 +29,13 @@ Use **Practice blind** for a fresh prediction. The workbench also guides you thr
 2. Select **Run paired comparison**, then **Next hypothetical fill**. Change a half-spread or quote latency and compare inventory, marked P&L and simulated fills at the same recorded events.
 3. Use **Save offline copy** to keep a tape in this browser or **Export tape file** to create a portable `.mmtape` recording. In the production build on localhost or HTTPS, select **Enable offline app** while connected. After disconnecting, reopen `http://localhost:3000/#stocks` and select **Open saved tape**. Browser storage is tied to the exact origin. The synthetic demo is cached with the app.
 
-For **Online history**, set `APCA_API_KEY_ID` and `APCA_API_SECRET_KEY` in the Java server's environment and restart it. Paper credentials use the paper API for the trading calendar. Set `MML_ALPACA_CALENDAR=live` for a live-account key. The server with credentials listens on loopback. Keep the keys in the local environment and out of the repo.
+### Free online history with Alpaca
+
+1. Create a free Alpaca Paper Only Account. In the **Paper Trading** dashboard, generate an API key ID and secret. The free **IEX** feed is the default in Stock Replay. [Alpaca Paper Trading](https://docs.alpaca.markets/us/docs/paper-trading)
+2. Stop the offline server. On Windows, build the engine with `./scripts/build-engine` in Git Bash, then run `java -cp build/engine lab.Server --paper` from PowerShell. On macOS or Linux, run `./scripts/run --paper` in a terminal. Enter both values in Java's masked prompts. The credentialed server listens on loopback.
+3. Open **Stock Replay → Online history**, keep **IEX** selected, choose a ticker and click **Download tape**. IEX covers one US exchange. The offline demo starts with the normal `./scripts/run` command and requires no account or credentials.
+
+For a non-interactive launch, supply `APCA_API_KEY_ID` and `APCA_API_SECRET_KEY` only in the Java process environment. Keep them out of your shell profile, VS Code settings, frontend environment and repository. Paper is the default calendar. Use `MML_ALPACA_CALENDAR` with the value `live` only for a live-account credential.
 
 Choose a US ticker and **Last 7 days** or a shorter interval. Imports follow the exchange calendar for regular sessions, including early closes. IEX covers one exchange. SIP is consolidated, with a delayed option and a latest-data option that requires the corresponding entitlement. Each recording contains up to two million events. Try fewer sessions or IEX for an active ticker. Export or share market data only where your data terms permit it. [Alpaca historical data](https://docs.alpaca.markets/us/docs/market-data-faq) · [Trading calendar](https://docs.alpaca.markets/us/reference/legacycalendar)
 
@@ -52,6 +58,19 @@ bash scripts/experiment compare --scenario=ADVERSE --seed=42 --format=summary
 bash scripts/experiment research --searchCount=24 --holdoutCount=24 --format=csv > sweep.csv
 bash scripts/experiment event-study --trigger=INFORMED_ORDER --lookback=4 --horizon=8 --format=summary
 ```
+
+## Secret scanning
+
+In PowerShell, install the free Gitleaks CLI and set the hook path once per clone. Run the Git command from the repo root.
+
+```powershell
+winget install --id Gitleaks.Gitleaks --exact
+git config --local core.hooksPath .githooks
+```
+
+Restart VS Code after installing Gitleaks so its Git process sees the updated `PATH`. Standard commits from Source Control use the same Git hook as terminal commits. The hook checks staged content and forced additions, and blocks commits if the scanner is unavailable. An optional `.env.example` may contain blank lines and empty `NAME=` entries. Errors list the path, line and rule. [Gitleaks CLI](https://github.com/gitleaks/gitleaks) · [Git hooks](https://git-scm.com/docs/githooks)
+
+The **Verify** workflow runs the free CLI over the commits in a pull request or push. It can catch credentials added in one commit and removed in a later one. Run `bash scripts/test-secret-scan` with Gitleaks on `PATH` to exercise the hook in a disposable repo. If a real credential has already entered a commit, revoke and regenerate it in the provider dashboard.
 
 ## Design
 

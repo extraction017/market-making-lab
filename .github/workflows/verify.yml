@@ -18,7 +18,27 @@ jobs:
           fi
       - uses: actions/checkout@v6
         with:
+          fetch-depth: 0
           persist-credentials: false
+      - name: Install Gitleaks CLI
+        run: |
+          archive="$RUNNER_TEMP/gitleaks-8.30.1.tar.gz"
+          curl --proto '=https' --retry 3 -fsSL -o "$archive" \
+            https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/gitleaks_8.30.1_linux_x64.tar.gz
+          printf '%s  %s\n' 551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb "$archive" | sha256sum --check --status
+          mkdir -p "$RUNNER_TEMP/secret-scan-bin"
+          tar -xzf "$archive" -C "$RUNNER_TEMP/secret-scan-bin" gitleaks
+          echo "$RUNNER_TEMP/secret-scan-bin" >> "$GITHUB_PATH"
+      - name: Scan secrets in PR or push commits
+        env:
+          RANGE_BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+          RANGE_HEAD: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          if [[ "$GITHUB_EVENT_NAME" == push ]] && ! git cat-file -e "${RANGE_BASE}^{commit}" 2>/dev/null; then
+            printf -v RANGE_BASE '%0*d' "${#RANGE_HEAD}" 0
+          fi
+          bash scripts/check-secrets --range "$RANGE_BASE" "$RANGE_HEAD"
+      - run: bash scripts/test-secret-scan
       - uses: actions/setup-java@v5
         with:
           distribution: temurin
@@ -38,4 +58,6 @@ jobs:
           trap 'kill "$server_pid"' EXIT
           curl --retry 10 --retry-connrefused --retry-delay 1 -fsS http://127.0.0.1:3000/api/health
           curl -fsS http://127.0.0.1:3000/ | grep 'Market Making Lab'
+          curl -fsS http://127.0.0.1:3000/api/stock-replay/status | jq -e '.connected == false'
+          curl -fsS http://127.0.0.1:3000/api/stock-replay/demo -o "$RUNNER_TEMP/offline-demo.mmtape"
           curl -fsS 'http://127.0.0.1:3000/api/compare?seed=42' | jq -e '.baseline.metrics.volume > .variant.metrics.volume'
