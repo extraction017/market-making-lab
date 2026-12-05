@@ -1,16 +1,16 @@
 import { ArrowDown, ArrowUp, ChevronDown, CircleHelp, FlaskConical, Layers3, ListFilter, RotateCcw, Target } from 'lucide-react'
 import { useState } from 'react'
+import { PolicyFields } from './diagnostics/PolicyFields'
+import { RunLabel } from './RunLabel'
 import {
-  format, lessons, price, scenarioIds, time, winner,
+  format, halfSpreadSetting, lessons, price, scenarioIds, time, winner,
   type Comparison, type Config, type Fill, type RunKey, type Scenario, type Setup,
 } from './model'
 
-export function RunLabel({ run }: { run: RunKey }) {
-  return <span className={'run-label ' + run}><i />{run === 'baseline' ? 'Baseline' : 'Variant'}</span>
-}
+export { RunLabel }
 
 const settings = [
-  { key: 'halfSpread', label: 'Half-spread', unit: 'ticks', min: 1, max: 12, step: 1 },
+  halfSpreadSetting,
   { key: 'latencyMs', label: 'Quote latency', unit: 'ms', min: 0, max: 2000, step: 250 },
   { key: 'skew', label: 'Inventory skew', unit: '', min: 0, max: 5, step: 1 },
   { key: 'feeBps', label: 'Maker fee', unit: 'bps', min: 0, max: 5, step: 1 },
@@ -66,6 +66,7 @@ export function Controls({ setup, onScenario, onChange, onRun, onReset, busy, di
           />)}
         </div>)}
       </div>
+      <PolicyFields setup={setup} onChange={onChange} />
       <button className="primary run-btn" disabled={busy}>{busy ? 'Running…' : 'Run comparison'} <ArrowUp className="run-arrow" size={16} /></button>
       {dirty && <p className="pending" role="status">Settings changed. Run to update results.</p>}
     </form>
@@ -183,6 +184,8 @@ export function Fills({ data, selected, active, onActive, onSelect, onSeek }: {
   const fills = [...data[active].fills]
   if (sort === 'markout') fills.sort((a, b) => (a.markout ?? Infinity) - (b.markout ?? Infinity))
   const fill = selected?.fill
+  const guided = data.scenario === 'ADVERSE'
+  const action = guided && active === 'baseline' ? 'Compare' : 'Inspect'
 
   return <section className="panel fills">
     <div className="panel-heading">
@@ -200,7 +203,7 @@ export function Fills({ data, selected, active, onActive, onSelect, onSeek }: {
         </label>
       </div>
     </div>
-    {selected && fill && <div className="fill-detail">
+    {selected && fill && !(guided && selected.run === 'baseline') && <div className="fill-detail">
       <div>
         <strong>{selected.run === 'baseline' ? 'Baseline' : 'Variant'} {fill.side.toLowerCase()} at {price(fill.price)}</strong>
         <p>Reference {price(fill.reference)} at execution{fill.futureReference !== null && ' → ' + price(fill.futureReference) + ' two seconds later'}. {fill.queueAheadBefore} units queued ahead at this price before the sweep. {fill.informed ? 'This flow arrived during an informed window.' : 'This fill came from ordinary flow.'}</p>
@@ -213,7 +216,7 @@ export function Fills({ data, selected, active, onActive, onSelect, onSeek }: {
     </div>}
     <div className="table-scroll">
       <table>
-        <thead><tr><th>Time</th><th>Side</th><th>Price</th><th>Size</th><th>2 s markout</th><th><span className="sr-only">Inspect</span></th></tr></thead>
+        <thead><tr><th>Time</th><th>Side</th><th>Price</th><th>Size</th><th>2 s markout</th><th><span className="sr-only">{action}</span></th></tr></thead>
         <tbody>
           {fills.map(fill => <tr key={fill.tick + '-' + fill.orderId}
             className={selected?.run === active && selected.fill === fill ? 'active-fill' : ''}>
@@ -221,7 +224,7 @@ export function Fills({ data, selected, active, onActive, onSelect, onSeek }: {
             <td><span className={'side ' + fill.side.toLowerCase()}>{fill.side === 'BUY' ? <ArrowDown size={12} /> : <ArrowUp size={12} />}{fill.side}</span></td>
             <td>{price(fill.price)}</td><td>{fill.size}</td>
             <td className={fill.markout !== null && fill.markout < 0 ? 'negative' : 'positive'}>{format(fill.markout, 0, true)}</td>
-            <td><button className="inspect" onClick={() => onSelect({ run: active, fill })}>Inspect</button></td>
+            <td><button className="inspect" onClick={() => onSelect({ run: active, fill })}>{action}</button></td>
           </tr>)}
           {!fills.length && <tr><td colSpan={6} className="empty-table">This run had no fills. Try moving its quote closer to the reference.</td></tr>}
         </tbody>

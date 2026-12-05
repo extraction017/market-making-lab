@@ -91,6 +91,11 @@ final class Book {
         return orders.containsKey(id);
     }
 
+    int remaining(long id) {
+        Order order = orders.get(id);
+        return order == null ? 0 : order.remaining;
+    }
+
     int ahead(long id) {
         Order order = orders.get(id);
         if (order == null) {

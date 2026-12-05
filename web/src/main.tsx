@@ -1,21 +1,51 @@
-import { useEffect, useState } from 'react'
+import { lazy, Suspense, useEffect, useState, type ReactNode } from 'react'
 import { createRoot } from 'react-dom/client'
 import {
   Activity, ArrowDownToLine, ArrowLeft, ArrowRight, BarChart3, Bookmark, ChevronRight,
-  CircleHelp, FlaskConical, Gauge, Pause, Play, RotateCcw, ScanLine, Target as TargetIcon, Trash2,
+  CircleHelp, Compass, FlaskConical, Gauge, Grid2X2, History, Link2, Pause, Play, RotateCcw, ScanLine, Target as TargetIcon,
 } from 'lucide-react'
+import { download, request } from './api'
 import { Chart } from './Chart'
+import { FillComparison } from './FillComparison'
+import { RegimeReplay } from './market/RegimeReplay'
+import { maxEntries, newEntry, readNotebook, readShare, recipeFor, writeNotebook, type NotebookEntry, type ReplayRecipe } from './notebook/model'
+import { SharePanel } from './notebook/SharePanel'
+import { Verification } from './notebook/Verification'
+import { Overview } from './overview/Overview'
+import { Investigation } from './overview/Investigation'
 import { Controls, Depth, Fills, Lesson, MetricsStrip, RunLabel, type SelectedFill } from './Panels'
 import {
-  endpoint, format, lessons, preset, readLibrary, storeLibrary, time,
-  type Batch, type Comparison, type Mode, type RunKey, type SavedRun, type Setup,
+  endpoint, format, lessons, preset, time,
+  type Batch, type Comparison, type Mode, type ReplayManifest, type RunKey, type Scenario, type Setup,
 } from './model'
 import './style.css'
+import './diagnostics/diagnostics.css'
+import './research/research.css'
+import './market/market.css'
+import './notebook/notebook.css'
 
-async function request<T>(url: string, signal?: AbortSignal): Promise<T> {
-  const response = await fetch(url, { signal })
-  if (!response.ok) throw new Error('The simulation request failed. Check your settings and try again.')
-  return response.json() as Promise<T>
+const ResearchPage = lazy(() => import('./research/ResearchPage').then(module => ({ default: module.ResearchPage })))
+const MarketStudio = lazy(() => import('./market/MarketStudio').then(module => ({ default: module.MarketStudio })))
+const Notebook = lazy(() => import('./notebook/Notebook').then(module => ({ default: module.Notebook })))
+const SessionDiagnostics = lazy(() => import('./diagnostics/SessionDiagnostics').then(module => ({ default: module.SessionDiagnostics })))
+const StockReplayPage = lazy(() => import('./stockReplay/StockReplayPage').then(module => ({ default: module.StockReplayPage })))
+
+const pages = ['overview', 'workbench', 'research', 'market', 'stocks', 'library', 'guide'] as const
+type Page = typeof pages[number]
+
+function readPage(): Page {
+  if (window.location.hash.startsWith('#replay=')) return 'workbench'
+  return pages.find(page => '#' + page === window.location.hash) ?? 'overview'
+}
+
+function LoadingView() {
+  return <section className="panel empty" role="status">Loading the view…</section>
+}
+
+function RetainedPage({ active, children }: { active: boolean; children: ReactNode }) {
+  const [visited, setVisited] = useState(active)
+  useEffect(() => { if (active) setVisited(true) }, [active])
+  return visited || active ? <div hidden={!active}><Suspense fallback={<LoadingView />}>{children}</Suspense></div> : null
 }
 
 const modes: { key: Mode; label: string }[] = [
@@ -26,8 +56,13 @@ function App() {
   const [setup, setSetup] = useState<Setup>(() => preset('ADVERSE'))
   const [completedSetup, setCompletedSetup] = useState<Setup>(() => preset('ADVERSE'))
   const [data, setData] = useState<Comparison | null>(null)
+  const [demo, setDemo] = useState<Comparison | null>(null)
+  const [researchSetup, setResearchSetup] = useState<Setup>(() => preset('ADVERSE'))
+  const [marketSource, setMarketSource] = useState<Setup>(() => preset('REGIME'))
   const [batch, setBatch] = useState<Batch | null>(null)
-  const [library, setLibrary] = useState(readLibrary)
+  const [notebook, setNotebook] = useState(readNotebook)
+  const [share, setShare] = useState<ReplayRecipe | null>(null)
+  const [expected, setExpected] = useState<ReplayManifest | undefined>()
   const [active, setActive] = useState<RunKey>('baseline')
   const [selected, setSelected] = useState<SelectedFill | null>(null)
   const [mode, setMode] = useState<Mode>('pnl')
@@ -41,17 +76,43 @@ function App() {
   const [batchBusy, setBatchBusy] = useState(false)
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
-  const [page, setPage] = useState<'workbench' | 'library' | 'guide'>('workbench')
+  const [page, setPage] = useState(readPage)
   const maxTick = data ? data.baseline.points.length - 1 : 0
   const dirty = JSON.stringify(setup) !== JSON.stringify(completedSetup)
 
   useEffect(() => {
     const controller = new AbortController()
-    request<Comparison>(endpoint('compare', preset('ADVERSE')), controller.signal)
-      .then(result => { setData(result); setTick(result.baseline.points.length - 1) })
+    const fragment = window.location.hash
+    const recipe = readShare(fragment)
+    if (fragment.startsWith('#replay=') && !recipe) setError('This replay link could not be read.')
+    const start = recipe?.setup ?? preset('ADVERSE')
+    const demoRequest = request<Comparison>(endpoint('compare', preset('ADVERSE')), controller.signal)
+    void demoRequest.then(setDemo, () => undefined)
+    const session = recipe ? request<Comparison>(endpoint('compare', start), controller.signal) : demoRequest
+    session
+      .then(result => {
+        setData(result)
+        setSetup(start)
+        setCompletedSetup(start)
+        setExpected(recipe?.manifest)
+        placeReplay(result, recipe?.anchor)
+      })
       .catch(error => { if (!controller.signal.aborted) setError(error.message) })
       .finally(() => { if (!controller.signal.aborted) setBusy(false) })
     return () => controller.abort()
+  }, [])
+
+  useEffect(() => {
+    function syncPage() {
+      setPlaying(false)
+      setPage(readPage())
+    }
+    window.addEventListener('popstate', syncPage)
+    window.addEventListener('hashchange', syncPage)
+    return () => {
+      window.removeEventListener('popstate', syncPage)
+      window.removeEventListener('hashchange', syncPage)
+    }
   }, [])
 
   useEffect(() => {
@@ -69,7 +130,19 @@ function App() {
     setTick(Math.max(0, Math.min(maxTick, next)))
   }
 
-  async function run(next = setup, checkPrediction = true) {
+  function placeReplay(result: Comparison, anchor?: number) {
+    const last = result.baseline.points.length - 1
+    const next = Math.min(anchor ?? last, last)
+    const fill = anchor === undefined ? undefined : result.baseline.fills.find(fill => fill.tick === next)
+    setSelected(fill ? { run: 'baseline', fill } : null)
+    setTick(next)
+    if (anchor !== undefined) {
+      setActive('baseline')
+      setMode('reference')
+    }
+  }
+
+  async function run(next = setup, checkPrediction = true, anchor?: number, fromFill = false, manifest?: ReplayManifest) {
     if (busy || batchBusy) return
     setBusy(true)
     setPlaying(false)
@@ -80,11 +153,15 @@ function App() {
       setData(result)
       setCompletedSetup(next)
       setBatch(null)
-      setSelected(null)
-      setTick(result.baseline.points.length - 1)
+      setExpected(manifest)
+      placeReplay(result, anchor)
+      if (fromFill) {
+        setSetup(current => JSON.stringify(current) === JSON.stringify(completedSetup) ? next : current)
+      }
       setReveal(checkPrediction && prediction !== null)
       setBlind(false)
     } catch (error) {
+      if (fromFill) return (error as Error).message
       setError((error as Error).message)
     } finally {
       setBusy(false)
@@ -105,59 +182,93 @@ function App() {
 
   function save() {
     if (!data) return
-    if (library.some(item => JSON.stringify(item.setup) === JSON.stringify(completedSetup))) {
-      setNotice('This setup is already in your library.')
+    const recipe = recipeFor(completedSetup, data, selected?.fill.tick ?? tick)
+    if (notebook.some(item => item.manifest?.tapeSha256 === recipe.manifest?.tapeSha256
+      && item.manifest?.baselineSha256 === recipe.manifest?.baselineSha256
+      && item.manifest?.variantSha256 === recipe.manifest?.variantSha256 && item.anchor === recipe.anchor)) {
+      setNotice('This replay event is already in the notebook.')
       return
     }
-    const next = [{ id: crypto.randomUUID(), savedAt: new Date().toISOString(), setup: completedSetup }, ...library].slice(0, 12)
-    if (storeLibrary(next)) {
-      setLibrary(next)
-      setNotice('Setup saved to your library.')
-    } else {
-      setNotice('Browser storage is unavailable.')
+    if (notebook.length >= maxEntries) {
+      setNotice('The notebook holds up to ' + maxEntries + ' entries.')
+      return
     }
+    setNotice(saveNotebook([newEntry(recipe), ...notebook]) ? 'Replay saved to the notebook.' : 'Browser storage is unavailable.')
   }
 
-  function remove(id: string) {
-    const next = library.filter(item => item.id !== id)
-    if (storeLibrary(next)) setLibrary(next)
-  }
-
-  function load(item: SavedRun) {
-    setSetup(item.setup)
-    setPrediction(null)
-    setPage('workbench')
-    void run(item.setup, false)
+  function saveNotebook(next: NotebookEntry[]) {
+    if (!writeNotebook(next)) return false
+    setNotebook(next)
+    return true
   }
 
   function exportRun() {
     if (!data) return
-    const href = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' }))
-    const link = document.createElement('a')
-    link.href = href
-    link.download = 'market-making-' + data.scenario.toLowerCase() + '-' + data.seed + '.json'
-    link.click()
-    window.setTimeout(() => URL.revokeObjectURL(href), 1000)
+    download('market-making-' + data.scenario.toLowerCase() + '-' + data.seed + '.json', JSON.stringify(data, null, 2))
   }
 
-  function changePage(next: typeof page) {
+  function changePage(next: Page) {
+    if (next === page) return
     setPlaying(false)
+    window.history.pushState(null, '', '#' + next)
     setPage(next)
+    window.scrollTo(0, 0)
+  }
+
+  function openReplay(next: Setup, anchor?: number, manifest?: ReplayManifest) {
+    if (busy || batchBusy) return
+    changePage('workbench')
+    setSetup(next)
+    setPrediction(null)
+    setReveal(false)
+    setBlind(false)
+    if (data && JSON.stringify(next) === JSON.stringify(completedSetup)) {
+      setExpected(manifest)
+      placeReplay(data, anchor)
+    } else {
+      void run(next, false, anchor, false, manifest)
+    }
+  }
+
+  function openResearch() {
+    setResearchSetup(completedSetup)
+    changePage('research')
+  }
+
+  function openMarket() {
+    setMarketSource({ ...completedSetup, scenario: 'REGIME', market: data?.market ?? undefined })
+    changePage('market')
   }
 
   return <>
+    <a className="skip-content" href="#main-content" onClick={event => {
+      event.preventDefault()
+      document.getElementById('main-content')?.focus()
+    }}>Skip to content</a>
     <header className="topbar">
       <div className="topbar-inner">
-        <button className="brand" onClick={() => changePage('workbench')}><span className="brand-icon"><Activity size={21} /></span> Market Making Lab</button>
+        <button className="brand" onClick={() => changePage('overview')} aria-label="Market Making Lab home"><span className="brand-icon"><Activity size={21} /></span> Market Making Lab</button>
         <nav aria-label="Main navigation">
           <button onClick={() => changePage('workbench')} aria-current={page === 'workbench' ? 'page' : undefined}><FlaskConical size={16} /> Workbench</button>
-          <button onClick={() => changePage('library')} aria-current={page === 'library' ? 'page' : undefined}><Bookmark size={16} /> Library</button>
+          <button onClick={() => changePage('research')} aria-current={page === 'research' ? 'page' : undefined}><Grid2X2 size={16} /> Research</button>
+          <button onClick={() => changePage('market')} aria-current={page === 'market' ? 'page' : undefined}><Compass size={16} /> Market</button>
+          <button onClick={() => changePage('stocks')} aria-current={page === 'stocks' ? 'page' : undefined}><History size={16} /> Stock Replay</button>
+          <button onClick={() => changePage('library')} aria-current={page === 'library' ? 'page' : undefined}><Bookmark size={16} /> Notebook</button>
         </nav>
         <button className="guide-button" onClick={() => changePage('guide')} aria-current={page === 'guide' ? 'page' : undefined}><CircleHelp size={17} /> <span>Field guide</span></button>
       </div>
     </header>
 
-    <main>
+    <main id="main-content" tabIndex={-1}>
+      {page === 'overview' && <Overview demo={demo} replayBusy={busy || batchBusy}
+        onOpen={(scenario: Scenario, anchor) => openReplay(preset(scenario), anchor)}
+        onResearch={() => changePage('research')} onMarket={() => changePage('market')} />}
+      <RetainedPage active={page === 'research'}><ResearchPage setup={researchSetup} onReplay={openReplay}
+        onSetup={() => changePage('workbench')} replayBusy={busy || batchBusy} /></RetainedPage>
+      <RetainedPage active={page === 'market'}><MarketStudio key={JSON.stringify(marketSource)}
+        source={marketSource} onReplay={openReplay} replayBusy={busy || batchBusy}
+        onSweep={market => { setResearchSetup(market); changePage('research') }} /></RetainedPage>
+      <RetainedPage active={page === 'stocks'}><StockReplayPage active={page === 'stocks'} /></RetainedPage>
       {page === 'workbench' && <>
         <div className="page-head">
           <div>
@@ -173,7 +284,12 @@ function App() {
               setNotice('')
             }}><TargetIcon size={16} /> {blind ? 'Show results' : 'Practice blind'}</button>
             <button className="secondary" disabled={!data || blind} onClick={exportRun}><ArrowDownToLine size={16} /> Export JSON</button>
-            <button className="secondary" disabled={!data || blind} onClick={save}><Bookmark size={16} /> Save setup</button>
+            <button className="secondary" disabled={!data || blind} onClick={save}><Bookmark size={16} /> Save replay</button>
+            <button className="secondary" disabled={!data || blind} onClick={() => {
+              if (data) setShare(recipeFor(completedSetup, data, selected?.fill.tick ?? tick))
+            }}><Link2 size={16} /> Share replay</button>
+            <button className="secondary" disabled={!data || blind || busy} onClick={openResearch}><Grid2X2 size={16} /> Sweep this setup</button>
+            <button className="secondary" disabled={!data || blind || busy} onClick={openMarket}><Compass size={16} /> Stress this setup</button>
           </div>
         </div>
         {notice && <p className="feedback" role="status">{notice}</p>}
@@ -193,6 +309,8 @@ function App() {
 
           <div className="column results">
             {data && !blind ? <>
+              <Investigation key={data.scenario + '-' + data.seed} data={data} busy={busy || batchBusy}
+                onInspect={anchor => { setPlaying(false); placeReplay(data, anchor) }} onTry={openReplay} />
               <section className="panel replay">
                 <div className="panel-heading replay-heading">
                   <div>
@@ -229,6 +347,7 @@ function App() {
                   </label>
                   <button className="icon-btn" title="Go to start" aria-label="Go to start" onClick={() => seek(0)}><RotateCcw size={15} /></button>
                 </div>
+                <RegimeReplay data={data} tick={tick} onSeek={seek} />
                 <details>
                   <summary>P&L attribution</summary>
                   <div className="table-scroll attribution">
@@ -252,8 +371,23 @@ function App() {
               <div className="inspect-grid">
                 <Depth data={data} tick={tick} active={active} onActive={setActive} />
                 <Fills data={data} active={active} onActive={setActive} selected={selected}
-                  onSelect={selection => { setSelected(selection); seek(selection.fill.tick) }} onSeek={seek} />
+                  onSelect={selection => {
+                    setSelected(selection)
+                    seek(selection.fill.tick)
+                    if (data.scenario === 'ADVERSE' && selection.run === 'baseline') setMode('reference')
+                  }} onSeek={seek} />
               </div>
+
+              {data.scenario === 'ADVERSE' && selected?.run === 'baseline' && <FillComparison
+                data={data} fill={selected.fill} tick={tick} busy={busy || batchBusy} onSeek={seek}
+                onRerun={halfSpread => run({
+                  ...completedSetup, b: { ...completedSetup.b, halfSpread },
+                }, false, selected.fill.tick, true)} />}
+
+              <Suspense fallback={<LoadingView />}>
+                <SessionDiagnostics key={JSON.stringify(completedSetup)} data={data} tick={tick} onSeek={seek} />
+              </Suspense>
+              <Verification key={data.manifest.tapeSha256 + data.manifest.variantSha256} actual={data.manifest} expected={expected} />
 
               <section className="panel robustness">
                 <div className="panel-heading"><h2><Gauge size={17} /> Across seeds</h2>
@@ -281,17 +415,10 @@ function App() {
           </div>
         </div>
       </>}
-      {page === 'library' && <section className="panel standalone">
-        <h1>Setup library</h1><p>Saved quote settings and seeds from this browser.</p>
-        {!library.length && <p className="empty-table">Save a setup from the workbench to replay it later.</p>}
-        {library.map(item => <div className="library-row" key={item.id}>
-          <div><strong>{lessons[item.setup.scenario].title}</strong><p>Seed {item.setup.seed} · {new Date(item.savedAt).toLocaleDateString('en-GB')}</p></div>
-          <div className="page-actions">
-            <button className="secondary small" disabled={busy || batchBusy} onClick={() => load(item)}>Load setup <ArrowRight size={13} /></button>
-            <button className="icon-btn" aria-label={'Remove saved setup for seed ' + item.setup.seed} onClick={() => remove(item.id)}><Trash2 size={16} /></button>
-          </div>
-        </div>)}
-      </section>}
+      {page === 'library' && <Suspense fallback={<LoadingView />}>
+        <Notebook entries={notebook} onUpdate={saveNotebook} replayBusy={busy || batchBusy}
+          onReplay={recipe => openReplay(recipe.setup, recipe.anchor, recipe.manifest)} />
+      </Suspense>}
       {page === 'guide' && <section className="panel standalone guide">
         <h1>Field guide</h1><p>Definitions for reading the replay and running paired comparisons.</p>
         <dl>
@@ -300,10 +427,13 @@ function App() {
           <div><dt>Markout</dt><dd>For a maker buy, subtract the execution price from the reference two seconds later. For a sell, reverse the subtraction. The session average weights fills by executed quantity and omits fills whose horizon falls after the tape ends.</dd></div>
           <div><dt>Session P&L</dt><dd>Cash plus net inventory marked at the synthetic reference, in tick × unit. Cash includes any configured maker fees. The simulator carries terminal inventory at that reference.</dd></div>
           <div><dt>Comparing seeds</dt><dd>Each seed generates the same incoming flow for both runs. The batch summarizes how often the variant leads in session P&L within this synthetic market model.</dd></div>
+          <div><dt>Parameter search and holdout</dt><dd>The Research Lab ranks quote rules on one seed range and evaluates the search winner on a disjoint range. Its paired interval summarizes uncertainty over simulated seeds.</dd></div>
+          <div><dt>Stress cases</dt><dd>Market Studio varies inputs such as depth, order size and price noise. Within each case, both strategies face the same transformed tape and seed range.</dd></div>
         </dl>
       </section>}
     </main>
-    <footer><span>Market Making Lab</span><span>Single instrument · Synthetic data · Prices in 0.01 increments</span></footer>
+    {share && <SharePanel recipe={share} onClose={() => setShare(null)} />}
+    <footer><span>Market Making Lab</span><span>{page === 'stocks' ? 'Stock Replay · US regular sessions' : 'Single instrument · Synthetic data · Prices in 0.01 increments'}</span></footer>
   </>
 }
 

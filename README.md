@@ -1,14 +1,37 @@
 # Market Making Lab
 
-A Java market simulator with an interactive React workbench for exploring why a strategy gets filled, what the fill is worth, and where the risk comes from.
+Market Making Lab is a deterministic Java 21 order-book simulator with an interactive React workbench. It starts with one fill and lets you follow the same evidence into a paired strategy study.
 
-![Market Making Lab workbench](docs/workbench.webp)
+![Market Making Lab interactive overview](docs/overview.webp)
 
-## Try the lab
+## Walk through one fill
 
-Choose **Adverse selection**, leave the market seed at **42**, and click **Practice blind** to hide the demo results. Predict which run will have the higher two-second markout, then run the comparison. The baseline quotes two ticks from the reference and trades 367 units with a **−0.72 tick** markout. The five-tick variant trades 73 units with a **+7.62 tick** markout. Switch the fill tape to **Worst markout**, inspect a fill, then jump forward two seconds to see the reference move.
+1. On the overview, switch between **At fill** and **Two seconds later**. The baseline sells four units at 100.02. The synthetic reference rises from 100.00 to 100.14, taking the maker's result from **+2** ticks at execution to a **−12** tick markout after two seconds.
+2. Click **Explore the example** to open event 8 at 2.00 s with seed 42. The guided comparison shows both quotes immediately before matching, the orders ahead at the same price, and how much each strategy traded.
+3. Set **Variant half-spread (ticks)** to **2** and click **Rerun at event**. The two runs execute four units at the same event. Open **Session diagnostics** to follow the order IDs, markout horizons, accounting and displayed depth.
 
-The workbench also includes experiments for queue priority, inventory skew and quote latency. Use **P&L attribution** to reconcile results and **Compare 20 seeds** to view the distribution of paired P&L differences. Save configurations in the browser or export a session, including order book snapshots and fills, as JSON.
+Use **Practice blind** for a fresh prediction. The workbench also guides you through queue priority, inventory skew, quote latency and configurable market regimes.
+
+## Research the rule
+
+| Workflow | What you can inspect |
+| --- | --- |
+| **Parameter sweep** | Search across two quote parameters on shared seeds. Inspect the sensitivity matrix and P&L–drawdown frontier. Evaluate the search winner on a disjoint holdout and replay any evidence seed. |
+| **Rule attribution** | Evaluate every combination of changed settings. Compare exact Shapley contributions, first-versus-last effects and pair interactions. |
+| **Event study** | Align non-overlapping windows around a tape trigger, pool results by seed, and compare reference, P&L or inventory paths. Jump back into an individual event. |
+| **Market Studio** | Compose synthetic phases with distinct price movement, order flow and depth. Inspect realized events, run controlled stresses, or send the tape to the Workbench or Research Lab. |
+| **Stock Replay** | Play a multi-session stock tape at market speed or in slow motion. Compare hypothetical fills under two quote policies on the same recorded events. |
+| **Notebook** | Save an event with observations, export a notebook, and open a replay link with tape and run fingerprints. |
+
+## Replay a stock
+
+1. Select **Stock Replay → Offline → Open five-day demo**. Press **Play** at **1×** to advance one market second per wall-clock second. Select **0.5×**, **0.25×** or **0.01×** to slow down around a burst of trades. Step by event, jump by a time interval, or select a session. Turn off **Skip closed hours** to include overnight and weekend gaps in the clock.
+2. Select **Run paired comparison**, then **Next hypothetical fill**. Change a half-spread or quote latency and compare inventory, marked P&L and simulated fills at the same recorded events.
+3. Use **Save offline copy** to keep a tape in this browser or **Export tape file** to create a portable `.mmtape` recording. In the production build on localhost or HTTPS, select **Enable offline app** while connected. After disconnecting, reopen `http://localhost:3000/#stocks` and select **Open saved tape**. Browser storage is tied to the exact origin. The synthetic demo is cached with the app.
+
+For **Online history**, set `APCA_API_KEY_ID` and `APCA_API_SECRET_KEY` in the Java server's environment and restart it. Paper credentials use the paper API for the trading calendar. Set `MML_ALPACA_CALENDAR=live` for a live-account key. The server with credentials listens on loopback. Keep the keys in the local environment and out of the repo.
+
+Choose a US ticker and **Last 7 days** or a shorter interval. Imports follow the exchange calendar for regular sessions, including early closes. IEX covers one exchange. SIP is consolidated, with a delayed option and a latest-data option that requires the corresponding entitlement. Each recording contains up to two million events. Try fewer sessions or IEX for an active ticker. Export or share market data only where your data terms permit it. [Alpaca historical data](https://docs.alpaca.markets/us/docs/market-data-faq) · [Trading calendar](https://docs.alpaca.markets/us/reference/legacycalendar)
 
 ## Run locally
 
@@ -22,14 +45,24 @@ npm --prefix web run build
 
 Open `http://localhost:3000`. Run the Java checks with `./scripts/test`. For frontend hot reload, leave the Java server running and use `npm --prefix web run dev`.
 
+The CLI uses the same experiment requests as the HTTP API. It supports JSON, CSV and text summaries.
+
+```sh
+bash scripts/experiment compare --scenario=ADVERSE --seed=42 --format=summary
+bash scripts/experiment research --searchCount=24 --holdoutCount=24 --format=csv > sweep.csv
+bash scripts/experiment event-study --trigger=INFORMED_ORDER --lookback=4 --horizon=8 --format=summary
+```
+
 ## Design
 
 | Area | Responsibility |
 | --- | --- |
 | `engine/src/lab/Book.java` | Price-time priority, post-only orders, cancel and partial execution |
-| `engine/src/lab/Tape.java` | Reproducible, scenario-specific market reference and incoming flow |
-| `engine/src/lab/Simulator.java` | Delayed quotes, inventory, fill markout and P&L attribution |
-| `engine/src/lab/Server.java` | JSON comparison and batch endpoints plus static assets |
-| `web/src/` | Experiment setup, playback, order book, fill inspection and setup library |
+| `engine/src/lab/Tape.java`, `MarketProgram.java` | Seeded market inputs and programmable regimes |
+| `engine/src/lab/Simulator.java`, `QuotePolicy.java` | Quote decisions and arrival, position limits, matching, fixed-point cash accounting |
+| `engine/src/lab/Research.java`, `EventStudy.java`, `PolicyAttribution.java` | Paired sweeps, holdouts, event alignment and exhaustive policy combinations |
+| `engine/src/lab/SimulationRequests.java` | Common HTTP and CLI experiment entry points |
+| `engine/src/lab/AlpacaHistory.java`, `StockTape.java` | Stock calendar, paginated market-data merge and binary recordings |
+| `web/src/stockReplay/` | Timestamp clock, browser library and worker-based stock replay model |
 
 Each pair of runs shares the same seeded, immutable market inputs and uses independent books. The market model is synthetic and designed for controlled experiments. For event ordering, metric definitions, the model's limits and research sources, see [Simulation model](docs/model.md).
