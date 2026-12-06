@@ -1,11 +1,13 @@
-.notebook { --research-accent: #d7ec9c; --research-surface: #121b25; }
+.notebook { --research-accent: var(--accent); --research-surface: var(--surface); }
 .notebook-filters {
   display: flex;
-  justify-content: space-between;
-  align-items: flex-end;
+  align-items: end;
   flex-wrap: wrap;
-  gap: 8px;
-  padding: 10px 0 16px;
+  gap: 8px 14px;
+  padding: 12px;
+  margin-bottom: 14px;
+  border-block: 1px solid var(--line);
+  background: var(--wash);
 }
 .notebook-filters label, .notebook-edit label, .share-panel label {
   display: grid;
@@ -13,20 +15,21 @@
   color: var(--muted);
   font-size: 11px;
 }
-.notebook-filters label:first-child { flex: 1 1 180px; }
+.notebook-filters label:first-child { flex: 1 1 235px; max-width: 440px; }
 .notebook-filters input, .notebook-edit input, .notebook-edit textarea, .share-panel input {
   min-width: 0;
   width: 100%;
   padding: 8px;
-  background: #111622;
+  background: var(--control);
   color: var(--ink);
-  border: 1px solid var(--line);
-  border-radius: 6px;
-  font: 13px 'Inter Variable', Inter, sans-serif;
+  border: 1px solid var(--control-line);
+  border-radius: 3px;
+  font: 13px var(--display);
 }
-.notebook-filters > span { color: var(--muted); font: 11px var(--mono); align-self: center; }
-.notebook-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
-.notebook-card { display: grid; padding: 12px; gap: 8px; }
+.notebook-filters > span { color: var(--muted); font: 11px var(--mono); margin: 0 0 9px auto; }
+.notebook-entries { border-top: 2px solid var(--accent); border-bottom: 1px solid var(--line); }
+.notebook-card { display: grid; padding: 16px 0; gap: 8px; border-color: var(--line); }
+.notebook-card:first-child { border-top: 0; }
 .notebook-card-top, .notebook-card-bottom, .notebook-remove {
   display: flex;
   align-items: center;
@@ -35,23 +38,27 @@
   justify-content: space-between;
 }
 .notebook-card-top p, .notebook-card-bottom span { color: var(--muted); font: 10px var(--mono); }
-.notebook-card h2 { font: 650 18px var(--display); margin-top: 3px; overflow-wrap: anywhere; }
-.notebook-card-bottom { border-top: 1px solid var(--line); padding-top: 7px; }
-.notebook-note { color: var(--ink); font-size: 12px; line-height: 1.55; white-space: pre-wrap; overflow-wrap: anywhere; }
+.notebook-card h2 { font: 680 23px var(--display); overflow-wrap: anywhere; letter-spacing: -.025em; }
+.notebook-card-top p { margin-top: 5px; }
+.notebook-card-bottom { padding-top: 3px; }
+.notebook-replay { color: var(--accent-strong); border-color: var(--accent); }
+.notebook-replay svg { color: var(--accent); }
+.notebook-note { max-width: 76ch; color: var(--ink); font-size: 14px; line-height: 1.55; white-space: pre-wrap; overflow-wrap: anywhere; }
 .notebook-tags { display: flex; flex-wrap: wrap; gap: 5px; list-style: none; margin: 0; padding: 0; }
-.notebook-tags li { font-size: 10px; color: var(--research-accent); padding: 3px 6px; background: #26332a; border-radius: 5px; }
+.notebook-tags li { font-size: 10px; color: var(--research-accent); padding: 3px 6px; background: var(--accent-wash); }
 .notebook-edit { display: grid; gap: 8px; }
 .notebook-edit textarea { resize: vertical; }
-.notebook-remove { justify-content: flex-start; background: #35212b; border-radius: 6px; padding: 6px; color: var(--ink); font-size: 11px; }
+.notebook-remove { justify-content: flex-start; background: var(--negative-wash); padding: 6px; color: var(--ink); font-size: 11px; }
 .share-panel {
   width: min(94vw, 520px);
   color: var(--ink);
   background: var(--surface);
   border: 1px solid var(--line);
-  border-radius: 11px;
+  border-top: 3px solid var(--accent);
+  border-radius: 4px;
   padding: 15px;
 }
-.share-panel::backdrop { background: #070a0dd9; }
+.share-panel::backdrop { background: #17283bb3; }
 .share-panel header { display: flex; gap: 7px; justify-content: space-between; align-items: center; }
 .share-panel h2 { font: 640 21px var(--display); }
 .share-panel p, .manifest-body p { font-size: 12px; line-height: 1.5; color: var(--muted); }
@@ -65,7 +72,3 @@
 .manifest-body dt { font-size: 11px; color: var(--ink); }
 .manifest-body dt small { margin-left: 6px; }
 .manifest-body dd { margin: 3px 0 0; color: var(--muted); font: 10px var(--mono); overflow-wrap: anywhere; }
-
-@media (max-width: 650px) {
-  .notebook-grid { grid-template-columns: minmax(0, 1fr); }
-}

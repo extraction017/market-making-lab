@@ -1,3 +1,4 @@
+import { plotColors } from '../plotColors'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { clockText, minute, newYorkDate, second, usd, type StockTape } from './tape'
 import { type ReplayPosition } from './clock'
@@ -11,7 +12,7 @@ const views = [
 ] as const
 type View = typeof views[number]['key']
 const margin = { left: 67, right: 12, top: 16, bottom: 30 }
-const colors = { bid: '#66d8b8', ask: '#ffaca5', price: '#f6d590', cursor: '#e8eef5' }
+const colors = { bid: plotColors.variant, ask: plotColors.negative, price: plotColors.reference, cursor: plotColors.cursor }
 
 interface Sample {
   stamp: number
@@ -92,17 +93,17 @@ export function StockChart({ tape, cursor, onSeek }: Props) {
       ctx.lineWidth = 1
       for (let i = 0; i <= 4; i++) {
         const price = low + (high - low) * i / 4
-        ctx.strokeStyle = '#2c3748'
+        ctx.strokeStyle = plotColors.grid
         ctx.beginPath()
         ctx.moveTo(margin.left, y(price))
         ctx.lineTo(width - margin.right, y(price))
         ctx.stroke()
         if (prices.length) {
-          ctx.fillStyle = '#acb9ca'
+          ctx.fillStyle = plotColors.muted
           ctx.fillText(usd(price), margin.left - 7, y(price))
         }
       }
-      ctx.fillStyle = '#acb9ca'
+      ctx.fillStyle = plotColors.muted
       for (let i = 0; i <= ticks; i++) {
         const stamp = from + (to - from) * i / ticks
         const label = view === 'tape' ? newYorkDate(stamp).slice(5) : clockText(stamp).slice(0, view === '15s' ? 8 : 5)
@@ -146,7 +147,7 @@ export function StockChart({ tape, cursor, onSeek }: Props) {
       ctx.stroke()
       ctx.restore()
       if (!prices.length) {
-        ctx.fillStyle = '#acb9ca'
+        ctx.fillStyle = plotColors.muted
         ctx.textAlign = 'center'
         ctx.fillText('Awaiting the first market event in this window', width / 2, height / 2)
       }

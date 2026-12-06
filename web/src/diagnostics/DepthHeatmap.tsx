@@ -1,3 +1,4 @@
+import { plotColors } from '../plotColors'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Layers3, MoveHorizontal } from 'lucide-react'
 import { format, price, time, type Comparison, type RunKey } from '../model'
@@ -64,20 +65,21 @@ function HeatmapCanvas({ data, grid, mode, scale, selected, onSelect }: {
       const y = (row: number) => margin.top + row / rows * plotHeight
       const intensity = (value: number) => scale === 'sqrt' ? Math.sqrt(Math.abs(value) / maximum) : Math.abs(value) / maximum
 
-      ctx.fillStyle = '#111520'
+      ctx.fillStyle = '#e5e7e7'
       ctx.fillRect(x(0), y(0), plotWidth, plotHeight)
       grid.cells.forEach((value, index) => {
         const row = Math.floor(index / columns), column = index % columns
         if (value.value === 0) return
         if (value.value === null) {
-          ctx.fillStyle = (row + column) % 2 === 0 ? '#25293a' : '#1f2332'
+          ctx.fillStyle = (row + column) % 2 === 0 ? '#bec9cd' : '#ccd2d5'
         } else {
           const light = intensity(value.value)
           const warm = mode === 'Difference' ? value.value < 0 : value.side === 'ask'
-          ctx.fillStyle = warm ? 'rgba(242,117,146,' + (.13 + .79 * light) + ')'
-            : 'rgba(82,217,180,' + (.13 + .79 * light) + ')'
+          ctx.globalAlpha = .13 + .79 * light
+          ctx.fillStyle = warm ? plotColors.negative : plotColors.variant
         }
         ctx.fillRect(x(column), y(row), x(column + 1) - x(column) - .25, y(row + 1) - y(row) - .25)
+        ctx.globalAlpha = 1
       })
 
       ctx.save()
@@ -85,7 +87,7 @@ function HeatmapCanvas({ data, grid, mode, scale, selected, onSelect }: {
       ctx.rect(x(0), y(0), plotWidth, plotHeight)
       ctx.clip()
       ctx.lineWidth = 1.3
-      ctx.strokeStyle = '#e3ecd1'
+      ctx.strokeStyle = plotColors.ink
       for (let col = 0; col < columns; col++) {
         const mid = data.baseline.points[range.firstTick + col].reference
         const row = range.top - mid + .5
@@ -96,13 +98,13 @@ function HeatmapCanvas({ data, grid, mode, scale, selected, onSelect }: {
       }
       const col = selected.tick - range.firstTick
       const row = range.top - selected.level
-      ctx.strokeStyle = '#f6f7ed'
+      ctx.strokeStyle = plotColors.baseline
       ctx.lineWidth = 1
       ctx.strokeRect(x(col) + .5, y(row) + .5, plotWidth / columns - 1, plotHeight / rows - 1)
       ctx.restore()
 
       ctx.font = '10px ui-monospace, Consolas, monospace'
-      ctx.fillStyle = '#a4a7bc'
+      ctx.fillStyle = plotColors.muted
       ctx.textAlign = 'right'
       for (let i = 0; i <= 4; i++) {
         const row = Math.round(i * (rows - 1) / 4)

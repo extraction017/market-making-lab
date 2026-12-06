@@ -1,4 +1,4 @@
-import { ArrowDownToLine, ArrowRight, ArrowUpToLine, Database, History, Radio, Trash2 } from 'lucide-react'
+import { ArrowDownToLine, ArrowRight, ArrowUpToLine, Database, Trash2 } from 'lucide-react'
 import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from 'react'
 import { enableOffline, offlineEnabled, supportsOffline } from './stock-offline'
 import { decodeFile, downloadTape, listTapes, putTape, readSaved, removeTape, type SavedTape } from './storage'
@@ -77,7 +77,7 @@ function SourceControls({ source, setSource, provider, busy, onDemo, onHistory, 
   }
 
   return <section className="panel stock-source" aria-labelledby="stock-source-heading">
-    <div className="panel-heading"><h2 id="stock-source-heading"><Database size={17} /> Tape source</h2>
+    <div className="panel-heading"><h2 id="stock-source-heading">Tape source</h2>
       <div className="segmented" role="group" aria-label="Stock replay source">
         <button type="button" aria-pressed={source === 'offline'} onClick={() => setSource('offline')}>Offline</button>
         <button type="button" aria-pressed={source === 'online'} onClick={() => setSource('online')}>Online history</button>
@@ -132,7 +132,7 @@ function LocalLibrary({ saved, current, busy, available, onSave, onOpen, onDelet
 }) {
   const [confirm, setConfirm] = useState<string | null>(null)
   return <section className="panel stock-library" aria-labelledby="stock-library-heading">
-    <div className="panel-heading"><h2 id="stock-library-heading"><History size={17} /> On this device</h2></div>
+    <div className="panel-heading"><h2 id="stock-library-heading">On this device</h2></div>
     <div className="stock-source-body">
       {current && <div className="stock-inline">
         <button className="secondary small" type="button" disabled={busy || current.savedId !== undefined || !available} onClick={onSave}>
@@ -267,11 +267,10 @@ export function StockReplayPage({ active }: { active: boolean }) {
   }
 
   return <div className="stock-page">
-    <header className="page-head stock-page-head">
+    <header className="page-head">
       <div>
-        <p className="breadcrumb"><Radio size={14} /> Market Making Lab</p>
         <h1>Stock Replay</h1>
-        <p>Follow trades and quotes in market time. Slow down a burst of activity or move across days without changing the order of events.</p>
+        <p>Replay US market trades and quotes in their original order.</p>
       </div>
       {provider?.connected && <span className="stock-source-chip">Alpaca configured</span>}
     </header>
@@ -295,8 +294,8 @@ export function StockReplayPage({ active }: { active: boolean }) {
         {notice && <p className="feedback" role="status">{notice}</p>}
       </aside>
       {current ? <StockPlayer key={current.serial} tape={current.tape} file={current.file} active={active} />
-        : <section className="panel research-empty stock-welcome"><History size={28} /><h2>Choose a tape to start.</h2>
-          <p>Start with the five-day demo to try real-time playback, slow motion and session jumps. Load a stock online when a data provider is connected.</p></section>}
+        : <section className="panel research-empty"><h2>No tape open</h2>
+          <p>Open the five-session demo, import a saved tape or download market history from a connected provider.</p></section>}
     </div>
   </div>
 }

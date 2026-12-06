@@ -6,8 +6,8 @@ Market Making Lab is a deterministic Java 21 order-book simulator with an intera
 
 ## Walk through one fill
 
-1. On the overview, switch between **At fill** and **Two seconds later**. The baseline sells four units at 100.02. The synthetic reference rises from 100.00 to 100.14, taking the maker's result from **+2** ticks at execution to a **−12** tick markout after two seconds.
-2. Click **Explore the example** to open event 8 at 2.00 s with seed 42. The guided comparison shows both quotes immediately before matching, the orders ahead at the same price, and how much each strategy traded.
+1. Watch the overview replay or switch between **At fill** and **Two seconds later**. The baseline sells four units at 100.02. The synthetic reference rises from 100.00 to 100.14, taking the maker's result from **+2** ticks at execution to a **−12** tick markout after two seconds.
+2. Click **Inspect the example fill** to open event 8 at 2.00 s with seed 42. Use **Compare selected fill** to see both quotes before matching, the orders ahead at the same price, and how much each strategy traded.
 3. Set **Variant half-spread (ticks)** to **2** and click **Rerun at event**. The two runs execute four units at the same event. Open **Session diagnostics** to follow the order IDs, markout horizons, accounting and displayed depth.
 
 Use **Practice blind** for a fresh prediction. The workbench also guides you through queue priority, inventory skew, quote latency and configurable market regimes.

@@ -1,4 +1,4 @@
-import { ArrowDown, ArrowUp, ChevronDown, CircleHelp, FlaskConical, Layers3, ListFilter, RotateCcw, Target } from 'lucide-react'
+import { ArrowDown, ArrowRight, ArrowUp, ChevronDown, CircleHelp, RotateCcw } from 'lucide-react'
 import { useState } from 'react'
 import { PolicyFields } from './diagnostics/PolicyFields'
 import { RunLabel } from './RunLabel'
@@ -31,7 +31,7 @@ export function Controls({ setup, onScenario, onChange, onRun, onReset, busy, di
 
   return <section className="panel settings">
     <div className="panel-heading">
-      <h2><FlaskConical size={17} /> Experiment setup</h2>
+      <h2>Experiment setup</h2>
       <button className="icon-btn" type="button" aria-label="Reset to experiment defaults" title="Reset setup" onClick={onReset}>
         <RotateCcw size={15} />
       </button>
@@ -67,7 +67,7 @@ export function Controls({ setup, onScenario, onChange, onRun, onReset, busy, di
         </div>)}
       </div>
       <PolicyFields setup={setup} onChange={onChange} />
-      <button className="primary run-btn" disabled={busy}>{busy ? 'Running…' : 'Run comparison'} <ArrowUp className="run-arrow" size={16} /></button>
+      <button className="primary run-btn" disabled={busy}>{busy ? 'Running…' : 'Run comparison'} <ArrowRight size={16} /></button>
       {dirty && <p className="pending" role="status">Settings changed. Run to update results.</p>}
     </form>
   </section>
@@ -84,7 +84,7 @@ export function Lesson({ scenario, data, prediction, onPredict, reveal }: {
   const result = reveal && data?.scenario === scenario ? winner(data) : null
 
   return <section className="panel lesson">
-    <div className="panel-heading"><h2><Target size={17} /> Lab notes</h2></div>
+    <div className="panel-heading"><h2>Lab notes</h2></div>
     <div className="lesson-content">
       <h3>{lesson.question}</h3>
       <p>{lesson.description}</p>
@@ -121,7 +121,10 @@ export function MetricsStrip({ data }: { data: Comparison }) {
   return <div className="metrics">
     {metrics.map(metric => <div className="metric" key={metric.label}>
       <div className="metric-title">{metric.label}</div>
-      <div className="metric-values"><span className="baseline"><i />{metric.a}</span><span className="variant"><i />{metric.b}</span></div>
+      <div className="metric-values">
+        <span className="baseline" title="Baseline"><i /><span className="sr-only">Baseline </span>{metric.a}</span>
+        <span className="variant" title="Variant"><i /><span className="sr-only">Variant </span>{metric.b}</span>
+      </div>
       <div className="metric-unit">{metric.unit}</div>
     </div>)}
   </div>
@@ -136,7 +139,7 @@ export function Depth({ data, tick, active, onActive }: {
   const point = data[active].points[tick]
   const levels = Math.max(1, ...point.asks.map(level => level.size), ...point.bids.map(level => level.size))
   return <section className="panel depth">
-    <div className="panel-heading"><h2><Layers3 size={17} /> Order book</h2>
+    <div className="panel-heading"><h2>Order book</h2>
       <label className="select-wrap compact">
         <select aria-label="Displayed order book" value={active} onChange={event => onActive(event.target.value as RunKey)}>
           <option value="baseline">Baseline</option><option value="variant">Variant</option>
@@ -189,7 +192,7 @@ export function Fills({ data, selected, active, onActive, onSelect, onSeek }: {
 
   return <section className="panel fills">
     <div className="panel-heading">
-      <h2><ListFilter size={17} /> Fill tape</h2>
+      <h2>Fill tape</h2>
       <div className="fill-actions">
         <label className="select-wrap compact">
           <select aria-label="Fills for run" value={active} onChange={event => onActive(event.target.value as RunKey)}>

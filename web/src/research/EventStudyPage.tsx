@@ -1,4 +1,4 @@
-import { ArrowRight, Focus } from 'lucide-react'
+import { ArrowRight } from 'lucide-react'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { request } from '../api'
 import { lessons, time, type Setup } from '../model'
@@ -59,7 +59,7 @@ export function EventStudyPage({ setup, onReplay, replayBusy }: {
 
   return <div className="research-layout">
     <form className="panel event-design" onSubmit={event => void run(event)} aria-labelledby="event-design-heading">
-      <div className="panel-heading"><h2 id="event-design-heading"><Focus size={17} /> Event study design</h2></div>
+      <div className="panel-heading"><h2 id="event-design-heading">Event study design</h2></div>
       <div className="attribution-body">
         <div className="research-source"><strong>{lessons[setup.scenario].title}</strong><p>First seed {setup.seed} · Quote rules from the source experiment</p></div>
         <fieldset className="market-seed-fields event-fields" disabled={busy}>
@@ -94,7 +94,7 @@ export function EventStudyPage({ setup, onReplay, replayBusy }: {
       {response ? <>
         {response.url !== url && <p className="research-status" role="status">Settings changed since this study.</p>}
         <EventStudyReport key={response.key} report={response.report} onReplay={onReplay} replayBusy={replayBusy} />
-      </> : <section className="panel research-empty"><Focus size={28} /><h2>Look beyond the average fill.</h2>
+      </> : <section className="panel research-empty"><h2>Look beyond the average fill.</h2>
         <p>Align comparable market events and compare price, P&L and inventory before and after the trigger.</p></section>}
     </div>
   </div>

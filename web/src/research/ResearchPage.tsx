@@ -1,4 +1,4 @@
-import { ArrowDown, FlaskConical, Layers3 } from 'lucide-react'
+import { ArrowDown } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { request } from '../api'
 import { lessons, type Setup } from '../model'
@@ -55,11 +55,10 @@ export function ResearchPage({ setup, onReplay, onSetup, replayBusy }: {
   }
 
   return <div className="research-page">
-    <header className="research-header">
+    <header className="page-head">
       <div>
-        <p className="breadcrumb"><FlaskConical size={14} /> Strategy research</p>
-        <h1>Test a parameter range.</h1>
-        <p>Find where a quote rule works, then see how the search winner behaves on a fresh set of synthetic tapes.</p>
+        <h1>Research Lab</h1>
+        <p>Compare quote rules across synthetic market tapes.</p>
       </div>
       <div className="research-header-actions">
         {view === 'sweep' && completed && <a className="secondary" href="#research-results" onClick={event => {
@@ -93,9 +92,8 @@ export function ResearchPage({ setup, onReplay, onSetup, replayBusy }: {
         {completed ? <ResearchResults key={completed.id} result={completed.result} onReplay={onReplay} replayBusy={replayBusy}
           onExplain={next => { setRuleSetup(next); setView('attribution'); window.scrollTo(0, 0) }} />
           : <section className="panel research-empty">
-            <Layers3 size={28} aria-hidden="true" />
-            <h2>Search first, then validate.</h2>
-            <p>Each cell measures one quote configuration against the same baseline. The holdout result appears after the search identifies a winner.</p>
+            <h2>Sweep results</h2>
+            <p>Run a sweep to see how each configuration compares with the baseline and how the winner performs on holdout seeds.</p>
           </section>}
       </div>
     </div></div>

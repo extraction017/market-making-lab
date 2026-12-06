@@ -1,4 +1,4 @@
-import { ArrowDownToLine, ArrowRight, BookOpen, ClipboardCheck, Eye } from 'lucide-react'
+import { ArrowDownToLine, ArrowRight } from 'lucide-react'
 import { useState } from 'react'
 import { download } from '../api'
 import { format, type Setup } from '../model'
@@ -20,9 +20,9 @@ function Outcome({ result, onReplay, replayBusy }: { result: ResearchResult; onR
   const x = parameters[design.x.parameter]
   const y = parameters[design.y.parameter]
 
-  return <section className="panel holdout" aria-labelledby="holdout-title">
+  return <section className="panel featured-panel holdout" aria-labelledby="holdout-title">
     <div className="panel-heading">
-      <h2 id="holdout-title"><ClipboardCheck size={17} /> Holdout verdict</h2>
+      <h2 id="holdout-title">Holdout verdict</h2>
       <span className="research-meta">{holdout.baselines.length} paired seeds</span>
     </div>
     <div className="holdout-body">
@@ -37,10 +37,10 @@ function Outcome({ result, onReplay, replayBusy }: { result: ResearchResult; onR
         </button>
       </div>
       <dl className="holdout-values">
-        <div><dt>Mean P&L difference</dt><dd>{deltaFormat(summary.pnl.mean)}</dd><span>tick × unit</span></div>
-        <div><dt>95% bootstrap interval</dt><dd>{deltaFormat(low)} to {deltaFormat(high)}</dd><span>tick × unit</span></div>
-        <div><dt>Variant wins</dt><dd>{summary.wins} / {summary.pnl.count}</dd><span>{summary.ties} ties</span></div>
-        <div><dt>Worst-decile mean</dt><dd>{deltaFormat(summary.pnl.lowerTailMean)}</dd><span>tick × unit</span></div>
+        <div><dt>Mean P&L difference</dt><dd>{deltaFormat(summary.pnl.mean)}<span>tick × unit</span></dd></div>
+        <div><dt>95% bootstrap interval</dt><dd>{deltaFormat(low)} to {deltaFormat(high)}<span>tick × unit</span></dd></div>
+        <div><dt>Variant wins</dt><dd>{summary.wins} / {summary.pnl.count}<span>{summary.ties} ties</span></dd></div>
+        <div><dt>Worst-decile mean</dt><dd>{deltaFormat(summary.pnl.lowerTailMean)}<span>tick × unit</span></dd></div>
       </dl>
       <p className="research-note">{range} The interval reflects seed variation within the synthetic experiment.</p>
     </div>
@@ -95,7 +95,7 @@ function Evidence({ result, cell, metric, onReplay, replayBusy, onExplain }: {
 
   return <section className="panel research-evidence" aria-labelledby="evidence-heading">
     <div className="panel-heading">
-      <h2 id="evidence-heading"><Eye size={17} /> Seed evidence</h2>
+      <h2 id="evidence-heading">Seed evidence</h2>
       <div className="segmented" role="group" aria-label="Seed split">
         <button type="button" aria-pressed={!isHoldout} onClick={() => setSplit('search')}>Search cell</button>
         <button type="button" aria-pressed={isHoldout} onClick={() => setSplit('holdout')}>Holdout winner</button>
@@ -148,7 +148,7 @@ export function ResearchResults({ result, onReplay, replayBusy, onExplain }: {
     <RiskFrontier result={result} selected={cell} onSelect={setCell} onReplay={onReplay} replayBusy={replayBusy} />
     <Evidence result={result} cell={cell} metric={metric} onReplay={onReplay} replayBusy={replayBusy} onExplain={onExplain} />
     <section className="panel research-method">
-      <div className="panel-heading"><h2><BookOpen size={17} /> Method and provenance</h2>
+      <div className="panel-heading"><h2>Method and provenance</h2>
         <button className="secondary small" onClick={() => download('market-making-research-' + result.design.firstSeed + '.json', JSON.stringify(result, null, 2))}>
           <ArrowDownToLine size={14} /> Export report
         </button>

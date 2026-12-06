@@ -1,5 +1,4 @@
-import { GitCompareArrows } from 'lucide-react'
-import { useEffect, useRef, useState } from 'react'
+import { useState } from 'react'
 import { RunLabel } from './Panels'
 import { format, halfSpreadSetting, price, time, type Comparison, type Fill, type MatchOutcome, type Point, type RunKey } from './model'
 
@@ -40,8 +39,6 @@ export function FillComparison({ data, fill, tick, busy, onSeek, onRerun }: {
 }) {
   const [spread, setSpread] = useState(data.variant.config.halfSpread)
   const [error, setError] = useState('')
-  const heading = useRef<HTMLHeadingElement>(null)
-  useEffect(() => { heading.current?.focus() }, [fill.tick])
 
   const event = data.baseline.points[fill.tick]
   const matching = data.audit.events[fill.tick]
@@ -54,7 +51,7 @@ export function FillComparison({ data, fill, tick, busy, onSeek, onRerun }: {
   return <section className="panel fill-comparison" aria-labelledby="fill-comparison-heading">
     <div className="panel-heading">
       <div>
-        <h2 id="fill-comparison-heading" ref={heading} tabIndex={-1}><GitCompareArrows size={17} /> Guided fill comparison</h2>
+        <h2 id="fill-comparison-heading" tabIndex={-1}>Guided fill comparison</h2>
         <p className="chart-meta">Seed {data.seed} · Event {fill.tick} · {time(fill.tick, data.tickMs)}</p>
       </div>
       <div className="segmented" role="group" aria-label="Fill replay time">

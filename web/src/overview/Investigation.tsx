@@ -1,4 +1,4 @@
-import { ArrowDownRight, ArrowRight, BookOpen, FlaskConical, RotateCcw } from 'lucide-react'
+import { ArrowDownRight, ArrowRight, FlaskConical, RotateCcw } from 'lucide-react'
 import { useState } from 'react'
 import { format, time, type Comparison, type Setup } from '../model'
 import { RunLabel } from '../RunLabel'
@@ -53,7 +53,7 @@ export function Investigation({ data, busy, onInspect, onTry }: {
 
   return <section className="panel investigation" aria-labelledby="investigation-title">
     <div className="panel-heading">
-      <h2 id="investigation-title"><BookOpen size={17} /> Guided investigation</h2>
+      <h2 id="investigation-title">Guided investigation</h2>
       <div className="segmented" role="group" aria-label="Investigation step">
         {steps.map(item => <button key={item} type="button" aria-pressed={step === item} onClick={() => setStep(item)}>{item}</button>)}
       </div>

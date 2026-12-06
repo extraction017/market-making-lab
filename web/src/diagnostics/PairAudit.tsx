@@ -1,3 +1,4 @@
+import { plotColors } from '../plotColors'
 import { ArrowDownToLine, ArrowDownRight, GitCompareArrows } from 'lucide-react'
 import { useState } from 'react'
 import { download } from '../api'
@@ -35,8 +36,8 @@ function MatchCard({ event, run }: { event: PairEvent; run: RunKey }) {
 
 function GapChart({ audit, tick, tickMs, onSeek }: { audit: Comparison['audit']; tick: number; tickMs: number; onSeek: (tick: number) => void }) {
   const series = [
-    { name: 'Cumulative P&L gap', color: '#b7a3ff', values: audit.events.map(event => event.pnlGap) },
-    { name: 'Change at event', color: '#d7ec9c', values: audit.events.map(event => event.changeInGap) },
+    { name: 'Cumulative P&L gap', color: plotColors.baseline, values: audit.events.map(event => event.pnlGap) },
+    { name: 'Change at event', color: plotColors.reference, values: audit.events.map(event => event.changeInGap) },
   ]
   const x = audit.events.map(event => event.tick)
   const labels = x.map((item, index) => index % 20 === 0 || index === x.length - 1 ? time(item, tickMs) : '')

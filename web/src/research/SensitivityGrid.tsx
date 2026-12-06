@@ -1,4 +1,4 @@
-import { ChartNoAxesCombined, CircleHelp } from 'lucide-react'
+import { CircleHelp } from 'lucide-react'
 import { useId, useRef, type CSSProperties, type KeyboardEvent } from 'react'
 import { format } from '../model'
 import { metrics, parameters, type Cell, type Metric, type ResearchResult } from './model'
@@ -41,7 +41,7 @@ export function SensitivityGrid({ result, selected, metric, onCell, onMetric }: 
 
   return <section className="panel sensitivity" aria-labelledby="sensitivity-title">
     <div className="panel-heading">
-      <h2 id="sensitivity-title"><ChartNoAxesCombined size={17} /> Search sensitivity</h2>
+      <h2 id="sensitivity-title">Search sensitivity</h2>
       <label className="matrix-select" htmlFor={metricId}><span className="sr-only">Grid metric</span>
         <select id={metricId} value={metric} onChange={event => onMetric(event.target.value as Metric)}>
           {Object.entries(metrics).map(([key, item]) => <option key={key} value={key}>{item.label}</option>)}
@@ -63,6 +63,7 @@ export function SensitivityGrid({ result, selected, metric, onCell, onMetric }: 
             <th scope="row">{value}</th>
             {cells.slice(row * cellCount, (row + 1) * cellCount).map((cell, column) => {
               const difference = cell.search[metric]?.mean ?? null
+              const label = format(difference, 1, true)
               const tone = difference === null || difference === 0 ? 'neutral' : difference < 0 ? 'down' : 'up'
               const style = { '--intensity': maxMagnitude && difference !== null ? Math.abs(difference) / maxMagnitude : 0 } as CSSProperties
               const winner = cell.x === result.selected.x && cell.y === result.selected.y
@@ -73,10 +74,10 @@ export function SensitivityGrid({ result, selected, metric, onCell, onMetric }: 
                   tabIndex={index === selectedIndex ? 0 : -1}
                   onKeyDown={event => move(event, index)}
                   aria-pressed={index === selectedIndex}
-                  aria-label={x.label + ' ' + cell.x + ', ' + y.label + ' ' + cell.y + ', '
-                    + format(difference, 2, true) + (winner ? ', selected by search' : '')}
+                  aria-label={label + ', ' + x.label + ' ' + cell.x + ', ' + y.label + ' ' + cell.y
+                    + (winner ? ', selected by search' : '')}
                   onClick={() => onCell(cell)}>
-                  {format(difference, 1, true)}{winner && <i aria-hidden="true" />}
+                  {label}{winner && <i aria-hidden="true" />}
                 </button>
               </td>
             })}

@@ -1,4 +1,5 @@
-import { ArrowDownToLine, ArrowRight, ChartNoAxesCombined, Clock3, Focus } from 'lucide-react'
+import { plotColors } from '../plotColors'
+import { ArrowDownToLine, ArrowRight } from 'lucide-react'
 import { useState } from 'react'
 import { download } from '../api'
 import { SeriesCanvas } from '../diagnostics/SeriesCanvas'
@@ -21,15 +22,15 @@ function EventTimeline({ report }: { report: EventReport }) {
     ? offsetLabel(offset, report.tickMs, 1) : '')
   const estimate = estimates[index]
   const series = view === 'Reference'
-    ? [{ name: 'Mean reference move', color: '#d7ec9c', values: estimates.map(item => item.meanReferenceMove) }]
+    ? [{ name: 'Mean reference move', color: plotColors.reference, values: estimates.map(item => item.meanReferenceMove) }]
     : [
-      { name: 'Baseline', color: '#b7a3ff', values: estimates.map(item => view === 'P&L' ? item.meanBaselinePnl : item.meanBaselineInventory) },
-      { name: 'Variant', color: '#68dbb8', values: estimates.map(item => view === 'P&L' ? item.meanVariantPnl : item.meanVariantInventory) },
+      { name: 'Baseline', color: plotColors.baseline, values: estimates.map(item => view === 'P&L' ? item.meanBaselinePnl : item.meanBaselineInventory) },
+      { name: 'Variant', color: plotColors.variant, values: estimates.map(item => view === 'P&L' ? item.meanVariantPnl : item.meanVariantInventory) },
     ]
 
-  return <section className="panel event-timeline" aria-labelledby="event-path-heading">
+  return <section className="panel featured-panel event-timeline" aria-labelledby="event-path-heading">
     <div className="panel-heading">
-      <h2 id="event-path-heading"><ChartNoAxesCombined size={17} /> Mean event path</h2>
+      <h2 id="event-path-heading">Mean event path</h2>
       <div className="segmented" role="group" aria-label="Event study outcome">
         {views.map(item => <button key={item} aria-pressed={item === view} onClick={() => setView(item)}>{item}</button>)}
       </div>
@@ -91,7 +92,7 @@ function EventEvidence({ report, onReplay, replayBusy }: {
 
   return <section className="panel event-evidence" aria-labelledby="event-evidence-heading">
     <div className="panel-heading">
-      <h2 id="event-evidence-heading"><Focus size={17} /> Replay individual events</h2>
+      <h2 id="event-evidence-heading">Replay individual events</h2>
       <button className="secondary small" onClick={eventCsv}><ArrowDownToLine size={14} /> Export events</button>
     </div>
     <div className="attribution-body">
@@ -135,7 +136,7 @@ export function EventStudyReport({ report, onReplay, replayBusy }: {
 }) {
   return <div className="column">
     <section className="panel event-sample" aria-labelledby="study-sample-heading">
-      <div className="panel-heading"><h2 id="study-sample-heading"><Clock3 size={17} /> Event sample</h2>
+      <div className="panel-heading"><h2 id="study-sample-heading">Event sample</h2>
         <button className="secondary small" onClick={() => download('market-event-study-' + report.design.firstSeed + '.json', JSON.stringify(report, null, 2))}>
           <ArrowDownToLine size={14} /> Export study
         </button>
@@ -154,7 +155,7 @@ export function EventStudyReport({ report, onReplay, replayBusy }: {
     {report.used > 0 ? <>
       <EventTimeline report={report} />
       <EventEvidence report={report} onReplay={onReplay} replayBusy={replayBusy} />
-    </> : <section className="panel research-empty"><Focus size={24} /><h2>No full event windows.</h2>
+    </> : <section className="panel research-empty"><h2>No full event windows.</h2>
       <p>Choose another trigger, lower its minimum or shorten the event window.</p></section>}
   </div>
 }

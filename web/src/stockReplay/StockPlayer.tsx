@@ -1,4 +1,4 @@
-import { ArrowLeft, ArrowRight, CalendarClock, Crosshair, Pause, Play, Radio, SkipBack, SkipForward } from 'lucide-react'
+import { ArrowLeft, ArrowRight, CalendarClock, Crosshair, Pause, Play, SkipBack, SkipForward } from 'lucide-react'
 import { useState } from 'react'
 import { speeds } from './clock'
 import { StockBacktest } from './StockBacktest'
@@ -68,7 +68,7 @@ function Playback({ tape, replay }: { tape: StockTape; replay: ReplayClock }) {
         </label>
       </div>
       <div className="stock-inline">
-        <button className="secondary small" type="button" disabled={atStart} aria-label="Jump backward" onClick={() => replay.jump(-amount)}>
+        <button className="secondary small" type="button" disabled={atStart} aria-label="Back by selected interval" onClick={() => replay.jump(-amount)}>
           <ArrowLeft size={14} /> Back
         </button>
         <label className="stock-control"><span>Jump by</span>
@@ -76,7 +76,7 @@ function Playback({ tape, replay }: { tape: StockTape; replay: ReplayClock }) {
             {jumps.map(jump => <option key={jump.duration} value={jump.duration}>{jump.label}</option>)}
           </select>
         </label>
-        <button className="secondary small" type="button" disabled={atEnd} aria-label="Jump forward" onClick={() => replay.jump(amount)}>
+        <button className="secondary small" type="button" disabled={atEnd} aria-label="Forward by selected interval" onClick={() => replay.jump(amount)}>
           Forward <ArrowRight size={14} />
         </button>
       </div>
@@ -99,14 +99,14 @@ function Snapshot({ tape, replay }: { tape: StockTape; replay: ReplayClock }) {
   const trade = current ? tape.tradeAt(replay.cursor.index, current.open) : null
   const usable = validQuote(quote)
   return <dl className="stock-snapshot">
-    <div><dt>Best bid</dt><dd>{usd(quote?.price || null)}</dd>
-      <span>{quote?.size ? quantity(quote.size) + ' ' + tape.header.quoteSizeUnit : '—'}</span></div>
-    <div><dt>Best ask</dt><dd>{usd(quote?.ask || null)}</dd>
-      <span>{quote?.askSize ? quantity(quote.askSize) + ' ' + tape.header.quoteSizeUnit : '—'}</span></div>
-    <div><dt>Spread</dt><dd>{usd(usable ? quote.ask - quote.price : null)}</dd>
-      <span>{usable ? 'Valid two-sided quote' : current ? 'Awaiting two-sided quote' : 'Regular session closed'}</span></div>
-    <div><dt>Last trade</dt><dd>{usd(trade?.price || null)}</dd>
-      <span>{trade ? quantity(trade.size) + ' shares' : '—'}</span></div>
+    <div><dt>Best bid</dt><dd>{usd(quote?.price || null)}
+      <span>{quote?.size ? quantity(quote.size) + ' ' + tape.header.quoteSizeUnit : '—'}</span></dd></div>
+    <div><dt>Best ask</dt><dd>{usd(quote?.ask || null)}
+      <span>{quote?.askSize ? quantity(quote.askSize) + ' ' + tape.header.quoteSizeUnit : '—'}</span></dd></div>
+    <div><dt>Spread</dt><dd>{usd(usable ? quote.ask - quote.price : null)}
+      <span>{usable ? 'Valid two-sided quote' : current ? 'Awaiting two-sided quote' : 'Regular session closed'}</span></dd></div>
+    <div><dt>Last trade</dt><dd>{usd(trade?.price || null)}
+      <span>{trade ? quantity(trade.size) + ' shares' : '—'}</span></dd></div>
   </dl>
 }
 
@@ -149,9 +149,9 @@ function EventTape({ tape, replay }: { tape: StockTape; replay: ReplayClock }) {
 export function StockPlayer({ tape, file, active }: { tape: StockTape; file: Blob; active: boolean }) {
   const replay = useReplayClock(tape, active)
   return <div className="column">
-    <section className="panel stock-player" aria-labelledby="stock-player-heading">
+    <section className="panel featured-panel stock-player" aria-labelledby="stock-player-heading">
       <div className="panel-heading">
-        <div><h2 id="stock-player-heading"><Radio size={17} /> {tape.header.symbol} · Market tape</h2>
+        <div><h2 id="stock-player-heading">{tape.header.symbol} · Market tape</h2>
           <p className="stock-meta">{tape.header.startDate} – {tape.header.endDate} · Regular US sessions</p>
           {tape.header.source === 'ALPACA' && <p className="stock-meta">Loaded through {newYorkDate(tape.end)} {clockText(tape.end)} ET</p>}
         </div>

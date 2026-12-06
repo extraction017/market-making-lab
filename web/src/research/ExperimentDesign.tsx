@@ -1,4 +1,4 @@
-import { ArrowRight, SlidersHorizontal } from 'lucide-react'
+import { ArrowRight } from 'lucide-react'
 import { useId, type FormEvent } from 'react'
 import { RunLabel } from '../Panels'
 import { format, lessons, signalNames, type Setup } from '../model'
@@ -61,7 +61,7 @@ export function ExperimentDesign({ setup, plan, onChange, onRun, busy, onSetup, 
 
   return <form className="panel research-design" onSubmit={submit} aria-labelledby="design-heading">
     <div className="panel-heading">
-      <h2 id="design-heading"><SlidersHorizontal size={17} /> Experiment design</h2>
+      <h2 id="design-heading">Experiment design</h2>
       <button type="button" className="secondary small" onClick={onSetup}>Edit in Workbench</button>
     </div>
     <div className="research-design-body">

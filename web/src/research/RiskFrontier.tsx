@@ -1,4 +1,4 @@
-import { ArrowDownToLine, ArrowRight, Crosshair } from 'lucide-react'
+import { ArrowDownToLine, ArrowRight } from 'lucide-react'
 import { useState } from 'react'
 import { download } from '../api'
 import { format, type Setup } from '../model'
@@ -84,7 +84,7 @@ export function RiskFrontier({ result, selected, onSelect, onReplay, replayBusy 
 
   return <section className="panel risk-frontier" aria-labelledby="frontier-heading">
     <div className="panel-heading">
-      <h2 id="frontier-heading"><Crosshair size={17} /> Search risk frontier</h2>
+      <h2 id="frontier-heading">Search risk frontier</h2>
       <button className="secondary small" onClick={csv}><ArrowDownToLine size={14} /> Export frontier</button>
     </div>
     <div className="attribution-body">

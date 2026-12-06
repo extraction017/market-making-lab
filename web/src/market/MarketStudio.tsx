@@ -1,4 +1,4 @@
-import { ArrowDownToLine, ArrowRight, ArrowUpToLine, Compass, Layers3 } from 'lucide-react'
+import { ArrowDownToLine, ArrowRight, ArrowUpToLine } from 'lucide-react'
 import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from 'react'
 import { download, request } from '../api'
 import { format, type Setup } from '../model'
@@ -111,13 +111,12 @@ export function MarketStudio({ source, onReplay, onSweep, replayBusy }: {
   }
 
   return <div className="market-studio">
-    <header className="market-header">
+    <header className="page-head">
       <div>
-        <p className="breadcrumb"><Compass size={14} /> Synthetic market design</p>
-        <h1>Build the tape.</h1>
-        <p>Compose market regimes, inspect the realized flow, and stress the same quote rules under controlled changes.</p>
+        <h1>Market Studio</h1>
+        <p>Build a synthetic market from regimes with different liquidity and order flow.</p>
       </div>
-      <div className="segmented market-mode" role="group" aria-label="Market Studio mode">
+      <div className="segmented" role="group" aria-label="Market Studio mode">
         <button type="button" disabled={busy} aria-pressed={view === 'preview'} onClick={() => setView('preview')}>Tape preview</button>
         <button type="button" disabled={busy} aria-pressed={view === 'stress'} onClick={() => setView('stress')}>Stress test</button>
       </div>
@@ -125,7 +124,7 @@ export function MarketStudio({ source, onReplay, onSweep, replayBusy }: {
     <div className="market-layout">
       <form className="panel market-editor" onSubmit={event => void generate(event)}>
         <div className="panel-heading">
-          <h2><Layers3 size={17} /> Market program</h2>
+          <h2>Market program</h2>
           <div className="market-inline">
             <input ref={upload} type="file" accept=".json,application/json" hidden onChange={event => void importProgram(event)} />
             <button type="button" className="icon-btn" disabled={busy} aria-label="Import market program" title="Import market program" onClick={() => upload.current?.click()}><ArrowUpToLine size={15} /></button>
@@ -177,7 +176,7 @@ export function MarketStudio({ source, onReplay, onSweep, replayBusy }: {
         {view === 'stress' && (stress ? <>
           {stressRequest !== currentStress && <p className="market-meta" role="status">Settings changed since this report.</p>}
           <StressReport key={stressRequest} result={stress} onReplay={onReplay} replayBusy={replayBusy} />
-        </> : <section className="panel research-empty"><Compass size={27} /><h2>Stress the same strategy pair.</h2>
+        </> : <section className="panel research-empty"><h2>Stress test results</h2>
           <p>Test model changes such as lower depth, heavier orders and a reversed drift. Each case uses the same seed range for both quote rules.</p></section>)}
       </div>
     </div>

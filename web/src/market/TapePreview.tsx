@@ -1,4 +1,5 @@
-import { ArrowDownToLine, ArrowRight, ChartNoAxesCombined, ChevronLeft, ChevronRight } from 'lucide-react'
+import { plotColors } from '../plotColors'
+import { ArrowDownToLine, ArrowRight, ChevronLeft, ChevronRight } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { download } from '../api'
 import { SeriesCanvas } from '../diagnostics/SeriesCanvas'
@@ -19,13 +20,13 @@ function modelSeries(preview: Preview, mode: Mode) {
   const { frames } = preview
   const initial = frames[0].reference
   switch (mode) {
-    case 'Reference': return [{ name: 'Reference move', color: '#d7ec9c', values: frames.map(frame => frame.reference - initial) }]
+    case 'Reference': return [{ name: 'Reference move', color: plotColors.reference, values: frames.map(frame => frame.reference - initial) }]
     case 'Signed flow': return [
-      { name: 'Order size', color: '#acd7ea', values: frames.map(frame => frame.size * (frame.aggressor === 'BUY' ? 1 : -1)) },
+      { name: 'Order size', color: plotColors.ink, values: frames.map(frame => frame.size * (frame.aggressor === 'BUY' ? 1 : -1)) },
     ]
     case 'Background depth': return [
-      { name: 'Input depth', color: '#b7a3ff', values: frames.map(frame => frame.liquidity.depth) },
-      { name: 'Refresh event', color: '#68dbb8', values: frames.map(frame => frame.liquidity.refresh ? frame.liquidity.depth : null) },
+      { name: 'Input depth', color: plotColors.baseline, values: frames.map(frame => frame.liquidity.depth) },
+      { name: 'Refresh event', color: plotColors.variant, values: frames.map(frame => frame.liquidity.refresh ? frame.liquidity.depth : null) },
     ]
   }
 }
@@ -106,9 +107,9 @@ export function TapePreview({ data, stale, onReplay, replayBusy }: {
   const labelStep = Math.max(20, Math.round(ticks.length / 5 / 4) * 4)
   const xLabels = ticks.map((item, index) => index % labelStep === 0 || index === ticks.length - 1 ? time(item, data.tickMs) : '')
 
-  return <section className="panel tape-preview" aria-labelledby="market-preview-heading">
+  return <section className="panel featured-panel tape-preview" aria-labelledby="market-preview-heading">
     <div className="panel-heading">
-      <h2 id="market-preview-heading"><ChartNoAxesCombined size={17} /> Synthetic tape preview</h2>
+      <h2 id="market-preview-heading">Synthetic tape preview</h2>
       <button className="secondary small" onClick={() => download('market-tape-' + data.seed + '.json', JSON.stringify(data, null, 2))}>
         <ArrowDownToLine size={14} /> Export tape
       </button>

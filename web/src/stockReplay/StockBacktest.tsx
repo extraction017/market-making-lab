@@ -1,4 +1,5 @@
-import { FlaskConical, MoveRight, Square } from 'lucide-react'
+import { plotColors } from '../plotColors'
+import { MoveRight, Square } from 'lucide-react'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { RunLabel } from '../RunLabel'
 import type { RunKey } from '../model'
@@ -48,8 +49,8 @@ function ShowTrace({ tape, trace, cursor, onChoose }: {
   const labels = stamps.map((stamp, i) => i % 60 === 0 ? newYorkDate(stamp).slice(5) : '')
   const active = Math.round(progress * 240 / Math.max(1, end))
   const lines = [
-    { name: 'Baseline', color: '#b7a3ff', values: sampled.map(index => index > cursor.index ? null : asEquity(trace.baseline, index)) },
-    { name: 'Variant', color: '#68dbb8', values: sampled.map(index => index > cursor.index ? null : asEquity(trace.variant, index)) },
+    { name: 'Baseline', color: plotColors.baseline, values: sampled.map(index => index > cursor.index ? null : asEquity(trace.baseline, index)) },
+    { name: 'Variant', color: plotColors.variant, values: sampled.map(index => index > cursor.index ? null : asEquity(trace.variant, index)) },
   ]
   const rows = (['baseline', 'variant'] as const).flatMap(run => {
     const fills = trace[run].fills
@@ -164,7 +165,7 @@ export function StockBacktest({ tape, file, cursor, onChoose }: {
   }
 
   return <section className="panel stock-backtest" aria-labelledby="stock-backtest-heading">
-    <div className="panel-heading"><h2 id="stock-backtest-heading"><FlaskConical size={17} /> Hypothetical fill comparison</h2></div>
+    <div className="panel-heading"><h2 id="stock-backtest-heading">Hypothetical fill comparison</h2></div>
     <div className="stock-backtest-content">
       <p className="stock-note">Both quote rules see the same recorded tape. An eligible regular print must pass through a resting quote’s price to create a simulated fill. The tape shows the best prices and reported sizes. Queue position is unobserved. Open orders expire at each close and inventory carries across sessions.</p>
       <form className="stock-backtest-form" onSubmit={event => void run(event)}>

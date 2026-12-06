@@ -1,4 +1,4 @@
-import { ArrowDownToLine, ArrowRight, Gauge } from 'lucide-react'
+import { ArrowDownToLine, ArrowRight } from 'lucide-react'
 import { useState } from 'react'
 import { download } from '../api'
 import { format, type Setup } from '../model'
@@ -90,9 +90,9 @@ export function StressReport({ result, onReplay, replayBusy }: {
     download('stress-seed-pairs-' + result.design.firstSeed + '.csv', [header, ...rows].join('\n'), 'text/csv')
   }
 
-  return <section className="panel stress-report" aria-labelledby="market-stress-heading">
+  return <section className="panel featured-panel stress-report" aria-labelledby="market-stress-heading">
     <div className="panel-heading">
-      <h2 id="market-stress-heading"><Gauge size={17} /> Market stress report</h2>
+      <h2 id="market-stress-heading">Market stress report</h2>
       <button className="secondary small" onClick={csv}><ArrowDownToLine size={14} /> Export paired CSV</button>
     </div>
     <div className="market-preview-body">

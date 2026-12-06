@@ -1,3 +1,4 @@
+import { plotColors } from '../plotColors'
 import { useEffect, useRef } from 'react'
 import { format } from '../model'
 
@@ -48,8 +49,8 @@ export function SeriesCanvas({ series, xValues, xLabels, active, onChange, label
       ctx.textAlign = 'right'
       anchors.forEach(value => {
         const row = y(value)
-        ctx.strokeStyle = value === 0 ? '#63708b' : '#283248'
-        ctx.fillStyle = '#a4a7bc'
+        ctx.strokeStyle = value === 0 ? plotColors.cursor : plotColors.grid
+        ctx.fillStyle = plotColors.muted
         ctx.beginPath()
         ctx.moveTo(margins.left, row)
         ctx.lineTo(width - margins.right, row)
@@ -61,7 +62,7 @@ export function SeriesCanvas({ series, xValues, xLabels, active, onChange, label
       })
 
       ctx.textAlign = 'center'
-      ctx.fillStyle = '#a4a7bc'
+      ctx.fillStyle = plotColors.muted
       let labelX = -100
       xValues.forEach((value, index) => {
         const at = x(value)
@@ -72,7 +73,7 @@ export function SeriesCanvas({ series, xValues, xLabels, active, onChange, label
       })
 
       const currentX = x(xValues[active] ?? start)
-      ctx.strokeStyle = '#d7e4ea80'
+      ctx.strokeStyle = plotColors.cursor
       ctx.setLineDash([4, 3])
       ctx.beginPath()
       ctx.moveTo(currentX, margins.top)

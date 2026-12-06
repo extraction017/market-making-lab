@@ -1,4 +1,3 @@
-import { Activity } from 'lucide-react'
 import { useState } from 'react'
 import { type Comparison, type RunKey } from '../model'
 import { Exposure } from './Exposure'
@@ -18,7 +17,7 @@ export function SessionDiagnostics({ data, tick, onSeek }: { data: Comparison; t
 
   return <section className="panel session-diagnostics" aria-labelledby="diagnostic-title">
     <div className="panel-heading">
-      <h2 id="diagnostic-title"><Activity size={17} /> Session diagnostics</h2>
+      <h2 id="diagnostic-title">Session diagnostics</h2>
       {view !== 'Markout curve' && view !== 'Paired audit' && <select aria-label="Diagnostics run" value={run}
         onChange={event => setRun(event.target.value as RunKey)}>
         <option value="baseline">Baseline</option><option value="variant">Variant</option>

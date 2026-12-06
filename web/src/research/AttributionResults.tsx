@@ -1,4 +1,4 @@
-import { ArrowDownToLine, ArrowRight, GitBranch, ListChecks, Split } from 'lucide-react'
+import { ArrowDownToLine, ArrowRight } from 'lucide-react'
 import { useState } from 'react'
 import { download } from '../api'
 import { format, type Setup } from '../model'
@@ -17,8 +17,8 @@ function Factors({ report, metric, activeSeed }: { report: AttributionReport; me
   const key = attributionMetrics[metric].key
   const difference = report.coalitions.at(-1)!.observations[index][key] - report.coalitions[0].observations[index][key]
 
-  return <section className="panel attribution-factors" aria-labelledby="policy-factors">
-    <div className="panel-heading"><h2 id="policy-factors"><Split size={17} /> Contributions by setting</h2>
+  return <section className="panel featured-panel attribution-factors" aria-labelledby="policy-factors">
+    <div className="panel-heading"><h2 id="policy-factors">Contributions by setting</h2>
       <span className="research-meta">{report.coalitions.length} configurations</span>
     </div>
     <div className="attribution-body">
@@ -62,7 +62,7 @@ function PairEffects({ report, metric }: { report: AttributionReport; metric: At
   const selected = report.interactions.filter(item => item.metric === metric)
     .sort((a, b) => Math.abs(b.mean) - Math.abs(a.mean))
   return <section className="panel" aria-labelledby="pair-effects-heading">
-    <div className="panel-heading"><h2 id="pair-effects-heading"><GitBranch size={17} /> Pair interactions at baseline</h2></div>
+    <div className="panel-heading"><h2 id="pair-effects-heading">Pair interactions at baseline</h2></div>
     <div className="attribution-body">
       <p className="research-note">The joint change minus the two individual changes measures how much the pair departs from an additive response at baseline.</p>
       {selected.length ? <div className="table-scroll">
@@ -92,7 +92,7 @@ function Combinations({ report, metric, seed, onReplay, replayBusy }: {
   const total = report.coalitions.at(-1)!.observations[index][key]
 
   return <section className="panel" aria-labelledby="coalition-heading">
-    <div className="panel-heading"><h2 id="coalition-heading"><ListChecks size={17} /> Inspect a rule combination</h2></div>
+    <div className="panel-heading"><h2 id="coalition-heading">Inspect a rule combination</h2></div>
     <div className="attribution-body">
       <p className="research-note">Select which settings to take from the Variant. Other settings use the Baseline values.</p>
       <div className="combination-options" role="group" aria-label="Settings taken from the Variant">

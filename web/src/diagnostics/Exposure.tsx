@@ -1,3 +1,4 @@
+import { plotColors } from '../plotColors'
 import { ArrowDownRight, LandPlot } from 'lucide-react'
 import { format, time, type Comparison, type FlowProfile, type RiskProfile, type RunKey } from '../model'
 import { RunLabel } from '../RunLabel'
@@ -37,10 +38,10 @@ export function Exposure({ data, run, tick, onSeek }: { data: Comparison; run: R
   const x = points.map(point => point.tick)
   const xLabels = x.map((value, index) => index % 20 === 0 || index === x.length - 1 ? time(value, data.tickMs) : '')
   const lines = [
-    { name: 'Total P&L', color: '#d7ec9c', values: points.map(point => point.pnl) },
-    { name: 'Execution', color: '#b7a3ff', values: points.map(point => point.trace.accounting.execution) },
-    { name: 'Revaluation', color: '#68dbb8', values: points.map(point => point.trace.accounting.revaluation) },
-    { name: 'Fees', color: '#ff9aab', values: points.map(point => -point.trace.accounting.fees) },
+    { name: 'Total P&L', color: plotColors.ink, values: points.map(point => point.pnl) },
+    { name: 'Execution', color: plotColors.baseline, values: points.map(point => point.trace.accounting.execution) },
+    { name: 'Revaluation', color: plotColors.variant, values: points.map(point => point.trace.accounting.revaluation) },
+    { name: 'Fees', color: plotColors.negative, values: points.map(point => -point.trace.accounting.fees) },
   ]
 
   return <div className="diagnostic-body">

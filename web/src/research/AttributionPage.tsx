@@ -1,4 +1,4 @@
-import { ArrowRight, GitBranch } from 'lucide-react'
+import { ArrowRight } from 'lucide-react'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { request } from '../api'
 import { lessons, type Setup } from '../model'
@@ -50,7 +50,7 @@ export function AttributionPage({ setup, onReplay, replayBusy, onReset, hasOverr
 
   return <div className="research-layout">
     <form className="panel attribution-design" onSubmit={event => void run(event)} aria-labelledby="policy-attribution-heading">
-      <div className="panel-heading"><h2 id="policy-attribution-heading"><GitBranch size={17} /> Policy comparison</h2></div>
+      <div className="panel-heading"><h2 id="policy-attribution-heading">Policy comparison</h2></div>
       <div className="attribution-body">
         <div className="research-source">
           <strong>{lessons[setup.scenario].title}</strong>
@@ -82,7 +82,7 @@ export function AttributionPage({ setup, onReplay, replayBusy, onReset, hasOverr
       {report ? <>
         {report.url !== url && <p className="research-status" role="status">Settings changed since this attribution.</p>}
         <AttributionResults key={report.id} report={report.report} onReplay={onReplay} replayBusy={replayBusy} />
-      </> : <section className="panel research-empty"><GitBranch size={28} /><h2>Which settings drove the difference?</h2>
+      </> : <section className="panel research-empty"><h2>Which settings drove the difference?</h2>
         <p>Compare a setting changed first, changed last, and averaged over all change orders. Inspect a combination to replay the same seed.</p>
       </section>}
     </div>

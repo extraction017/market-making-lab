@@ -49,11 +49,11 @@ export const phaseLabels: Record<PhaseKind, string> = {
 }
 
 export const phaseColors: Record<PhaseKind, string> = {
-  CALM: '#92a7e8',
-  BUY_PRESSURE: '#82dcbd',
-  SELL_PRESSURE: '#ff9dad',
-  THIN_BOOK: '#efb47c',
-  RECOVERY: '#d7ec9c',
+  CALM: '#586e82',
+  BUY_PRESSURE: '#156352',
+  SELL_PRESSURE: '#8d3543',
+  THIN_BOOK: '#80501f',
+  RECOVERY: '#234f75',
 }
 
 export const fieldOrder = Object.keys(phaseFields) as PhaseField[]

@@ -1,3 +1,4 @@
+import { plotColors } from '../plotColors'
 import { useState } from 'react'
 import { format, type Cohort, type Comparison, type Horizon, type RunKey } from '../model'
 import { RunLabel } from '../RunLabel'
@@ -39,8 +40,8 @@ export function MarkoutCurve({ data }: { data: Comparison }) {
   const horizons = baseline.horizons.map(item => item.ms)
   const labels = horizons.map(horizonLabel)
   const series = [
-    { name: 'Baseline', color: '#b7a3ff', values: baseline.horizons.map(item => item[measure]) },
-    { name: 'Variant', color: '#68dbb8', values: variant.horizons.map(item => item[measure]) },
+    { name: 'Baseline', color: plotColors.baseline, values: baseline.horizons.map(item => item[measure]) },
+    { name: 'Variant', color: plotColors.variant, values: variant.horizons.map(item => item[measure]) },
   ]
 
   return <div className="diagnostic-body">

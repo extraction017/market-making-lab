@@ -23,13 +23,13 @@
 .diagnostic-tabs button {
   padding: 7px 8px;
   border: 0;
-  border-radius: 6px;
+
   background: transparent;
   color: var(--muted);
   font-size: 11px;
   font-weight: 650;
 }
-.diagnostic-tabs button[aria-pressed=true] { color: #e5f3c7; background: #2a392c; }
+.diagnostic-tabs button[aria-pressed=true] { color: var(--accent); background: var(--accent-wash); }
 .diagnostic-body {
   display: grid;
   gap: 12px;
@@ -47,9 +47,9 @@
 .trace-step, .tracked-order {
   min-width: 0;
   border: 1px solid var(--line);
-  border-radius: 8px;
+
   padding: 10px;
-  background: #141622;
+  background: var(--surface);
 }
 .trace-step h3, .tracked-order h3 {
   font: 650 14px var(--display);
@@ -59,7 +59,7 @@
   gap: 5px;
   color: var(--ink);
 }
-.trace-step h3 svg { color: var(--violet); }
+.trace-step h3 svg { color: var(--accent); }
 .trace-step p, .diagnostic-caption, .diagnostic-empty {
   color: var(--muted);
   font-size: 11px;
@@ -78,13 +78,13 @@
 .trace-definitions dt, .arrival-side dt, .trace-faint { color: var(--muted); }
 .trace-definitions dd, .arrival-side dd { color: var(--ink); font: 11px var(--mono); margin: 0; }
 .execution-arrival > .trace-grid { margin-top: 9px; }
-.arrival-side { border: 1px solid var(--line); padding: 8px; border-radius: 6px; min-width: 0; }
+.arrival-side { border: 1px solid var(--line); padding: 8px; min-width: 0; }
 .arrival-side h4 { font-size: 11px; font-weight: 650; color: var(--ink); }
 .arrival-side p { margin-top: 3px; }
 .quote-state { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 5px; }
 .trace-sweep .table-scroll { margin-top: 8px; }
 .after-quotes { border-top: 1px solid var(--line); padding-top: 8px; }
-.tracked-order { border-color: #3e503b; }
+.tracked-order { border-color: var(--line); }
 .tracked-order > div:first-child { display: flex; justify-content: space-between; gap: 6px; align-items: center; margin-bottom: 7px; }
 .diagnostic-options, .diagnostic-options label {
   display: flex;
@@ -96,7 +96,7 @@
 .diagnostic-options label, .audit-timeline label { font-size: 11px; color: var(--muted); }
 .diagnostic-plot { display: block; width: 100%; height: clamp(150px, 23vw, 260px); cursor: crosshair; }
 .horizon-picker { display: flex; flex-wrap: wrap; gap: 4px; }
-.horizon-picker button[aria-pressed=true] { border-color: #d7ec9c; color: #d7ec9c; }
+.horizon-picker button[aria-pressed=true] { border-color: var(--accent); color: var(--accent); }
 .horizon-card h3 { justify-content: space-between; }
 .horizon-card h3 small { font-size: 10px; color: var(--muted); }
 .diagnostic-details summary { padding-inline: 0; }
@@ -105,18 +105,18 @@
 .account-legend i { width: 6px; height: 6px; border-radius: 50%; }
 .audit-timeline { display: flex; align-items: center; gap: 8px; }
 .audit-timeline label { white-space: nowrap; }
-.audit-timeline input { width: 100%; accent-color: #d7ec9c; }
+.audit-timeline input { width: 100%; min-width: 24px; accent-color: var(--accent); }
 .attribution-line {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 1px;
   border: 1px solid var(--line);
-  border-radius: 8px;
+
   overflow: hidden;
   background: var(--line);
   margin: 0;
 }
-.attribution-line > div { background: #141622; padding: 8px; }
+.attribution-line > div { background: var(--surface); padding: 8px; }
 .attribution-line dt { font-size: 11px; color: var(--muted); }
 .attribution-line dd { font: 12px var(--mono); margin: 5px 0 0; }
 .flow-table { margin-top: 7px; }
@@ -126,14 +126,14 @@
 .paired-audit .trace-heading .diagnostic-caption { margin-left: auto; }
 .signal-history .trace-heading > .segmented { margin-right: 0; }
 .depth-heatmap { display: block; width: 100%; height: clamp(185px, 30vw, 320px); cursor: crosshair; }
-.account-legend .depth-teal { background: #52d9b4; }
-.account-legend .depth-pink { background: #f27592; }
-.account-legend .depth-mid { background: #e3ecd1; }
-.account-legend .depth-unknown { background: #626881; }
+.account-legend .depth-teal { background: var(--variant); }
+.account-legend .depth-pink { background: var(--negative); }
+.account-legend .depth-mid { background: var(--ink); }
+.account-legend .depth-unknown { background: var(--line); }
 .depth-map output { font: 10px var(--mono); white-space: nowrap; }
 .closeout > .diagnostic-options, .closeout > .trace-grid { margin-top: 8px; }
 .closeout-run h3 { justify-content: space-between; }
-.closeout-run h3 strong { font: 11px var(--mono); color: #d7ec9c; }
+.closeout-run h3 strong { font: 11px var(--mono); color: var(--accent); }
 
 @media (max-width: 470px) {
   .trace-grid { grid-template-columns: minmax(0, 1fr); }

@@ -1,3 +1,4 @@
+import { plotColors } from '../plotColors'
 import { Activity, ArrowLeft, ArrowRight, Radio } from 'lucide-react'
 import { useState } from 'react'
 import { format, price, signalNames, time, type Comparison, type RunKey } from '../model'
@@ -14,11 +15,11 @@ export function SignalHistory({ data, run, tick, onSeek }: { data: Comparison; r
   const x = points.map(point => point.tick)
   const xLabels = x.map((value, index) => index % 20 === 0 || index === x.length - 1 ? time(value, data.tickMs) : '')
   const series = view === 'Quote adjustments' ? [
-    { name: 'Quote center shift', color: '#b7a3ff', values: points.map(point => point.trace.decision.signal.centerShift) },
-    { name: 'Extra half-spread', color: '#d7ec9c', values: points.map(point => point.trace.decision.signal.extraSpread) },
+    { name: 'Quote center shift', color: plotColors.baseline, values: points.map(point => point.trace.decision.signal.centerShift) },
+    { name: 'Extra half-spread', color: plotColors.reference, values: points.map(point => point.trace.decision.signal.extraSpread) },
   ] : [
-    { name: 'Signed incoming volume', color: '#b7a3ff', values: points.map(point => point.trace.decision.signal.signedUnits) },
-    { name: 'Total incoming volume', color: '#68dbb8', values: points.map(point => point.trace.decision.signal.totalUnits) },
+    { name: 'Signed incoming volume', color: plotColors.baseline, values: points.map(point => point.trace.decision.signal.signedUnits) },
+    { name: 'Total incoming volume', color: plotColors.variant, values: points.map(point => point.trace.decision.signal.totalUnits) },
   ]
   const usesHistory = data[run].config.policy.adaptiveMode > 0
   const first = Math.max(0, tick - signal.events)

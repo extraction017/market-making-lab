@@ -1,17 +1,17 @@
 import { useEffect, useRef } from 'react'
-import { format, type Comparison, type Mode } from './model'
+import { format, type Comparison, type Fill, type Mode } from './model'
 
 const MARGIN = { left: 49, right: 16, top: 16, bottom: 30 }
-const COLORS = { a: '#a694ff', b: '#4dd6b6', grid: '#292b3c', muted: '#888ba3' }
 
 interface Props {
   data: Comparison
   mode: Mode
   tick: number
+  fill?: Fill
   onSeek: (tick: number) => void
 }
 
-export function Chart({ data, mode, tick, onSeek }: Props) {
+export function Chart({ data, mode, tick, fill, onSeek }: Props) {
   const canvas = useRef<HTMLCanvasElement>(null)
   const last = data.baseline.points.length - 1
   const track = mode === 'reference' ? 'reference' : mode
@@ -20,6 +20,12 @@ export function Chart({ data, mode, tick, onSeek }: Props) {
     const element = canvas.current
     const ctx = element?.getContext('2d')
     if (!element || !ctx) return
+    const style = getComputedStyle(element)
+    const baseline = style.getPropertyValue('--screen-a').trim()
+    const variant = style.getPropertyValue('--screen-b').trim()
+    const grid = style.getPropertyValue('--screen-grid').trim()
+    const muted = style.getPropertyValue('--inverse-muted').trim()
+    const cursorInk = style.getPropertyValue('--brass').trim()
 
     const a = data.baseline.points.map(point => point[track])
     const b = data.variant.points.map(point => point[track])
@@ -45,8 +51,8 @@ export function Chart({ data, mode, tick, onSeek }: Props) {
       const bottom = height - MARGIN.bottom
 
       ctx.font = '10px ui-monospace, monospace'
-      ctx.fillStyle = COLORS.muted
-      ctx.strokeStyle = COLORS.grid
+      ctx.fillStyle = muted
+      ctx.strokeStyle = grid
       ctx.lineWidth = 1
       ctx.textAlign = 'right'
       for (let i = 0; i <= 4; i++) {
@@ -65,47 +71,52 @@ export function Chart({ data, mode, tick, onSeek }: Props) {
         ctx.fillText(Math.round(last * data.tickMs * i / 4000) + 's', at, height - 8)
       }
 
-      function line(values: number[], color: string, alpha: number) {
+      function line(values: number[], color: string, dash: number[] = []) {
         if (!ctx) return
-        ctx.globalAlpha = alpha
         ctx.strokeStyle = color
         ctx.lineWidth = 2
         ctx.lineJoin = 'round'
+        ctx.setLineDash(dash)
         ctx.beginPath()
         values.forEach((value, index) => {
           if (index === 0) ctx.moveTo(x(index), y(value))
           else ctx.lineTo(x(index), y(value))
         })
         ctx.stroke()
-        ctx.globalAlpha = 1
+        ctx.setLineDash([])
       }
 
-      const gradient = ctx.createLinearGradient(0, MARGIN.top, 0, bottom)
-      gradient.addColorStop(0, '#9d84fa38')
-      gradient.addColorStop(1, '#9d84fa02')
-      ctx.fillStyle = gradient
-      ctx.beginPath()
-      ctx.moveTo(x(0), bottom)
-      a.forEach((value, index) => ctx.lineTo(x(index), y(value)))
-      ctx.lineTo(x(last), bottom)
-      ctx.closePath()
-      ctx.fill()
-      line(a, COLORS.a, 1)
-      if (mode !== 'reference') line(b, COLORS.b, 1)
+      line(a, baseline)
+      if (mode !== 'reference') line(b, variant, [5, 3])
+
+      if (fill) {
+        const eventX = x(fill.tick)
+        const markerY = MARGIN.top + 6
+        ctx.fillStyle = cursorInk
+        ctx.beginPath()
+        ctx.moveTo(eventX, markerY - 5)
+        ctx.lineTo(eventX + 5, markerY)
+        ctx.lineTo(eventX, markerY + 5)
+        ctx.lineTo(eventX - 5, markerY)
+        ctx.closePath()
+        ctx.fill()
+      }
 
       const cursor = x(tick)
-      ctx.strokeStyle = '#d7cfff'
+      ctx.strokeStyle = cursorInk
+      ctx.lineWidth = 1
       ctx.setLineDash([4, 4])
       ctx.beginPath()
       ctx.moveTo(cursor, MARGIN.top)
       ctx.lineTo(cursor, bottom)
       ctx.stroke()
       ctx.setLineDash([])
-      const markers = mode === 'reference' ? [[a[tick], COLORS.a]] : [[a[tick], COLORS.a], [b[tick], COLORS.b]]
+      const markers: [number, string][] = [[a[tick], baseline]]
+      if (mode !== 'reference') markers.push([b[tick], variant])
       for (const [value, color] of markers) {
-        ctx.fillStyle = String(color)
+        ctx.fillStyle = color
         ctx.beginPath()
-        ctx.arc(cursor, y(Number(value)), 4, 0, 2 * Math.PI)
+        ctx.arc(cursor, y(value), 4, 0, 2 * Math.PI)
         ctx.fill()
       }
     }
@@ -115,7 +126,7 @@ export function Chart({ data, mode, tick, onSeek }: Props) {
     resize.observe(element)
     render()
     return () => resize.disconnect()
-  }, [data, last, mode, tick, track])
+  }, [data, fill, last, mode, tick, track])
 
   return <canvas
     className="plot"
