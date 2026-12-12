@@ -35,6 +35,17 @@
 }
 
 .intro-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 24px; }
+.intro-welcome {
+  max-width: 485px;
+  margin-top: 23px;
+  padding: 14px;
+  border: 1px solid var(--control-line);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+.intro-welcome h2 { font-size: 17px; font-weight: 690; letter-spacing: -.025em; }
+.intro-welcome p { margin-top: 4px; color: var(--muted); font-size: 13px; line-height: 1.5; }
+.intro-welcome .intro-actions { margin-top: 12px; }
 .overview-primary {
   display: inline-flex;
   align-items: center;

@@ -4,6 +4,8 @@ Market Making Lab is a deterministic Java 21 order-book simulator with an intera
 
 ![Market Making Lab interactive overview](docs/overview.webp)
 
+On the first visit, choose **Continue tutorial** for four short lessons or **Explore on my own**. The lessons cover markout, queue priority, inventory and how to test a quote rule. Each lesson opens the matching replay or research view. Progress is saved in this browser, and **Tutorial** in the footer reopens the course.
+
 ## Walk through one fill
 
 1. Switch between **At fill** and **Two seconds later** on the overview or play the example from the start. The baseline sells four units at 100.02. The synthetic reference rises from 100.00 to 100.14, taking the maker's result from **+2** ticks at execution to a **−12** tick markout after two seconds.

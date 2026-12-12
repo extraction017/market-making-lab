@@ -14,6 +14,7 @@ import { QueueExample } from './overview/QueueExample'
 import { Controls, Fills, Lesson, RunLabel, type SelectedFill } from './Panels'
 import { WorkbenchActions } from './WorkbenchActions'
 import { WorkbenchReplay } from './WorkbenchReplay'
+import { readTutorialProgress, storeTutorialProgress, tutorialLessons, type TutorialProgress } from './tutorial/model'
 import {
   endpoint, format, lessons, preset,
   type Batch, type Comparison, type Mode, type ReplayManifest, type RunKey, type Scenario, type Setup,
@@ -30,8 +31,9 @@ const MarketStudio = lazy(() => import('./market/MarketStudio').then(module => (
 const Notebook = lazy(() => import('./notebook/Notebook').then(module => ({ default: module.Notebook })))
 const SessionDiagnostics = lazy(() => import('./diagnostics/SessionDiagnostics').then(module => ({ default: module.SessionDiagnostics })))
 const StockReplayPage = lazy(() => import('./stockReplay/StockReplayPage').then(module => ({ default: module.StockReplayPage })))
+const Tutorial = lazy(() => import('./tutorial/Tutorial').then(module => ({ default: module.Tutorial })))
 
-const pages = ['overview', 'workbench', 'research', 'market', 'stocks', 'library', 'guide'] as const
+const pages = ['overview', 'workbench', 'research', 'market', 'stocks', 'library', 'guide', 'tutorial'] as const
 type Page = typeof pages[number]
 
 function readPage(hash: string): Page {
@@ -64,6 +66,8 @@ function App() {
   const [data, setData] = useState<Comparison | null>(null)
   const [demo, setDemo] = useState<ReplayExample | null>(null)
   const [demoFailed, setDemoFailed] = useState(false)
+  const [tutorial, setTutorial] = useState(readTutorialProgress)
+  const [tutorialTask, setTutorialTask] = useState<{ page: 'workbench' | 'research'; text: string } | null>(null)
   const [researchSetup, setResearchSetup] = useState<Setup>(() => preset('ADVERSE'))
   const [marketSource, setMarketSource] = useState<Setup>(() => preset('REGIME'))
   const [batch, setBatch] = useState<Batch | null>(null)
@@ -87,6 +91,8 @@ function App() {
   const [notice, setNotice] = useState('')
   const [hash, setHash] = useState(() => window.location.hash)
   const page = readPage(hash)
+  const tutorialLabel = tutorial.status === 'learning' ? 'Resume tutorial' : 'Tutorial'
+  const needsExample = page === 'overview' || (page === 'tutorial' && tutorial.status === 'learning' && tutorial.lesson === 'markout')
   const replay = useRef<HTMLElement>(null)
   const focusFillOnSelect = useRef(false)
   const sessionRequest = useRef<AbortController | null>(null)
@@ -95,12 +101,18 @@ function App() {
   const dirty = JSON.stringify(setup) !== JSON.stringify(completedSetup)
 
   useEffect(() => {
-    if (page !== 'overview' || demo || demoFailed) return
+    if (!needsExample || demo || demoFailed) return
     const controller = new AbortController()
     void request<ReplayExample>('/api/replay-example', controller.signal)
       .then(setDemo, () => { if (!controller.signal.aborted) setDemoFailed(true) })
     return () => controller.abort()
-  }, [demo, demoFailed, page])
+  }, [demo, demoFailed, needsExample])
+
+  useEffect(() => {
+    if (page === 'tutorial' && (tutorial.status === 'new' || tutorial.status === 'exploring')) {
+      updateTutorial({ status: 'learning', lesson: tutorialLessons[0].id })
+    }
+  }, [page, tutorial.status])
 
   useEffect(() => {
     if (readPage(hash) !== 'workbench') return
@@ -121,6 +133,7 @@ function App() {
     function syncPage() {
       setPlaying(false)
       setShare(null)
+      setTutorialTask(null)
       setHash(window.location.hash)
     }
     function pauseWhenHidden() {
@@ -260,6 +273,7 @@ function App() {
   function changePage(next: Page) {
     if (next === page) return
     setPlaying(false)
+    setTutorialTask(null)
     const nextHash = '#' + next
     window.history.pushState(null, '', nextHash)
     setHash(nextHash)
@@ -267,10 +281,18 @@ function App() {
     requestAnimationFrame(() => document.getElementById('main-content')?.focus({ preventScroll: true }))
   }
 
+  function updateTutorial(progress: TutorialProgress) {
+    setTutorial(progress)
+    storeTutorialProgress(progress)
+  }
+
   function openReplay(next: Setup, anchor?: number, manifest?: ReplayManifest) {
     if (busy || batchBusy) return
     if (page !== 'workbench') setEvidence('Executions')
     changePage('workbench')
+    if (page === 'research' && tutorialTask?.page === 'research') {
+      setTutorialTask({ page: 'workbench', text: 'Inspect the holdout seed. Compare the fills, then open Diagnostics for the order and quote history.' })
+    }
     setSetup(next)
     setPrediction(null)
     setReveal(false)
@@ -336,9 +358,38 @@ function App() {
     </header>
 
     <main id="main-content" className={page === 'overview' ? 'main-overview' : page === 'workbench' ? 'main-workbench' : undefined} tabIndex={-1}>
+      {tutorial.status === 'new' && page !== 'overview' && page !== 'tutorial' && !hash.startsWith('#replay=') &&
+        <aside className="tutorial-task" aria-label="First visit">
+          <p><strong>First time in the lab?</strong> Learn the basics in four short lessons.</p>
+          <div className="tutorial-task-actions">
+            <button type="button" className="secondary" onClick={() => changePage('tutorial')}>Continue tutorial</button>
+            <button type="button" className="secondary" onClick={() => updateTutorial({ status: 'exploring' })}>Explore on my own</button>
+          </div>
+        </aside>}
+      {tutorialTask?.page === page && <aside className="tutorial-task" aria-label="Tutorial task">
+        <p><strong>Try it in the lab</strong> {tutorialTask.text}</p>
+        <button className="secondary" type="button" onClick={() => changePage('tutorial')}>Back to tutorial</button>
+      </aside>}
       {page === 'overview' && <Overview demo={demo} demoFailed={demoFailed} onRetry={() => setDemoFailed(false)} replayBusy={busy || batchBusy}
         onOpen={(scenario: Scenario, anchor) => openReplay(preset(scenario), anchor)}
-        onResearch={() => changePage('research')} onMarket={() => changePage('market')} />}
+        onResearch={() => changePage('research')} onMarket={() => changePage('market')}
+        welcome={tutorial.status === 'new'} tutorialLabel={tutorialLabel} onTutorial={() => changePage('tutorial')}
+        onExplore={() => updateTutorial({ status: 'exploring' })} />}
+      {page === 'tutorial' && <Suspense fallback={<LoadingView />}>
+        <Tutorial progress={tutorial} example={demo} replayBusy={busy || batchBusy}
+          onLesson={lesson => updateTutorial({ status: 'learning', lesson })}
+          onFinish={() => updateTutorial({ status: 'finished' })}
+          onExplore={() => changePage('workbench')}
+          onLab={(action, text) => {
+            if (action.type === 'replay') {
+              openReplay(action.setup, action.tick)
+              setTutorialTask({ page: 'workbench', text })
+            } else {
+              changePage('research')
+              setTutorialTask({ page: 'research', text })
+            }
+          }} />
+      </Suspense>}
       <RetainedPage active={page === 'research'}><ResearchPage setup={researchSetup} onReplay={openReplay}
         onSetup={() => { setShowSetup(true); changePage('workbench') }} replayBusy={busy || batchBusy} /></RetainedPage>
       <RetainedPage active={page === 'market'}><MarketStudio key={JSON.stringify(marketSource)}
@@ -484,6 +535,7 @@ function App() {
       </Suspense>}
       {page === 'guide' && <section className="panel standalone guide">
         <h1>Field guide</h1><p>Definitions for reading the replay and running paired comparisons.</p>
+        <button type="button" className="secondary guide-tutorial" onClick={() => changePage('tutorial')}><BookOpen size={16} /> {tutorialLabel}</button>
         <dl>
           <div><dt>Reference and half-spread</dt><dd>The reference price comes from the shared synthetic tape. The half-spread is the target distance from that reference on each side before inventory skew.</dd></div>
           <div><dt>Execution priority</dt><dd>The highest bid or lowest ask trades first. Orders with the same price are matched in arrival order. A quote that changes price goes to the back of its new level.
@@ -497,7 +549,11 @@ function App() {
       </section>}
     </main>
     {share && <SharePanel recipe={share} onClose={() => setShare(null)} />}
-    <footer><span>Market Making Lab</span><span>{page === 'stocks' ? 'Stock Replay · US regular sessions' : 'Single instrument · Synthetic data · Prices in 0.01 increments'}</span></footer>
+    <footer><span>Market Making Lab</span>{page !== 'tutorial' && <a className="footer-tutorial" href="#tutorial" onClick={event => {
+      if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
+      event.preventDefault()
+      changePage('tutorial')
+    }}>{tutorialLabel}</a>}<span>{page === 'stocks' ? 'Stock Replay · US regular sessions' : 'Single instrument · Synthetic data · Prices in 0.01 increments'}</span></footer>
   </>
 }
 

@@ -144,7 +144,8 @@ function Story({ data, failure, onRetry }: { data: ReplayExample | null; failure
   </section>
 }
 
-export function Overview({ demo, demoFailed, onRetry, replayBusy, onOpen, onResearch, onMarket }: {
+export function Overview({ demo, demoFailed, onRetry, replayBusy, onOpen, onResearch, onMarket,
+  welcome, tutorialLabel, onTutorial, onExplore }: {
   demo: ReplayExample | null
   demoFailed: boolean
   onRetry: () => void
@@ -152,19 +153,35 @@ export function Overview({ demo, demoFailed, onRetry, replayBusy, onOpen, onRese
   onOpen: (scenario: Scenario, anchor?: number) => void
   onResearch: () => void
   onMarket: () => void
+  welcome: boolean
+  tutorialLabel: string
+  onTutorial: () => void
+  onExplore: () => void
 }) {
+  const exampleButton = useRef<HTMLButtonElement>(null)
   return <div className="overview">
     <section className="intro" aria-labelledby="intro-heading">
       <div className="intro-inner">
         <div className="intro-text">
           <h1 id="intro-heading">What is a fill worth?</h1>
           <p>Replay the same market with two quote rules. Follow an order from queue position to execution, then measure what happens to its edge.</p>
-          <div className="intro-actions">
-            <button className="overview-primary" disabled={replayBusy} onClick={() => onOpen('ADVERSE', demo?.fill.tick ?? 8)}>
+          {welcome ? <section className="intro-welcome" aria-labelledby="welcome-heading">
+            <h2 id="welcome-heading">First time in the lab?</h2>
+            <p>Four short lessons cover fills, order books, inventory and how to test a quote rule.</p>
+            <div className="intro-actions">
+              <button className="overview-primary" type="button" onClick={onTutorial}>Continue tutorial <ArrowRight size={16} /></button>
+              <button className="secondary" type="button" onClick={() => {
+                onExplore()
+                requestAnimationFrame(() => exampleButton.current?.focus())
+              }}>Explore on my own</button>
+            </div>
+          </section> : <div className="intro-actions">
+            <button ref={exampleButton} className="overview-primary" disabled={replayBusy} onClick={() => onOpen('ADVERSE', demo?.fill.tick ?? 8)}>
               Inspect the example fill <ArrowRight size={18} />
             </button>
             <button className="secondary" onClick={onResearch}>Open Research Lab</button>
-          </div>
+            <button className="secondary" onClick={onTutorial}>{tutorialLabel}</button>
+          </div>}
         </div>
         <Story data={demo} failure={demoFailed} onRetry={onRetry} />
       </div>
