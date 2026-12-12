@@ -9,15 +9,23 @@ import java.util.stream.IntStream;
 import static lab.ResearchStatistics.Distribution;
 import static lab.ResearchStatistics.Interval;
 import static lab.Simulator.Config;
-import static lab.Simulator.Metrics;
 
 final class Research {
     private static final long BOOTSTRAP_SALT = 0x54f41e29e413a7cdL;
     private static final double EPSILON = 1e-8;
 
+    static final class NoEligibleCell extends IllegalArgumentException {
+        NoEligibleCell(double highestVolume) {
+            super(String.format(java.util.Locale.ROOT,
+                    "No configuration meets the minimum mean filled volume. The highest search mean is %.1f units.",
+                    highestVolume));
+        }
+    }
+
     enum Parameter {
         SPREAD(1, 12), LATENCY(0, 2000), SKEW(0, 5), FEE(0, 5),
-        SIZE(1, 25), POSITION_LIMIT(0, 200), REPRICE(1, 10), MAX_AGE(0, 5000), ADAPTATION(0, 3);
+        SIZE(1, 25), POSITION_LIMIT(0, 200), REPRICE(1, 10), MAX_AGE(0, 5000), ADAPTATION(0, 3),
+        INVENTORY_RISK(0, 10);
 
         final int min;
         final int max;
@@ -35,15 +43,17 @@ final class Research {
                 case SKEW -> new Config(config.halfSpread(), config.latencyMs(), value, config.feeBps(), policy);
                 case FEE -> new Config(config.halfSpread(), config.latencyMs(), config.skew(), value, policy);
                 case SIZE -> withPolicy(config, new QuotePolicy(value, policy.positionLimit(),
-                        policy.repriceTicks(), policy.maxQuoteAgeMs(), policy.adaptiveMode()));
+                        policy.repriceTicks(), policy.maxQuoteAgeMs(), policy.adaptiveMode(), policy.inventoryRisk()));
                 case POSITION_LIMIT -> withPolicy(config, new QuotePolicy(policy.orderSize(), value,
-                        policy.repriceTicks(), policy.maxQuoteAgeMs(), policy.adaptiveMode()));
+                        policy.repriceTicks(), policy.maxQuoteAgeMs(), policy.adaptiveMode(), policy.inventoryRisk()));
                 case REPRICE -> withPolicy(config, new QuotePolicy(policy.orderSize(), policy.positionLimit(),
-                        value, policy.maxQuoteAgeMs(), policy.adaptiveMode()));
+                        value, policy.maxQuoteAgeMs(), policy.adaptiveMode(), policy.inventoryRisk()));
                 case MAX_AGE -> withPolicy(config, new QuotePolicy(policy.orderSize(), policy.positionLimit(),
-                        policy.repriceTicks(), value, policy.adaptiveMode()));
+                        policy.repriceTicks(), value, policy.adaptiveMode(), policy.inventoryRisk()));
                 case ADAPTATION -> withPolicy(config, new QuotePolicy(policy.orderSize(), policy.positionLimit(),
-                        policy.repriceTicks(), policy.maxQuoteAgeMs(), value));
+                        policy.repriceTicks(), policy.maxQuoteAgeMs(), value, policy.inventoryRisk()));
+                case INVENTORY_RISK -> withPolicy(config, new QuotePolicy(policy.orderSize(), policy.positionLimit(),
+                        policy.repriceTicks(), policy.maxQuoteAgeMs(), policy.adaptiveMode(), value));
             };
         }
 
@@ -62,18 +72,21 @@ final class Research {
                 case REPRICE -> config.policy().repriceTicks();
                 case MAX_AGE -> config.policy().maxQuoteAgeMs();
                 case ADAPTATION -> config.policy().adaptiveMode();
+                case INVENTORY_RISK -> config.policy().inventoryRisk() == null ? 0 : config.policy().inventoryRisk();
             };
         }
     }
 
     enum Objective {
-        MEAN_PNL, LOWER_TAIL, DRAWDOWN;
+        MEAN_PNL, LOWER_TAIL, DRAWDOWN, MEAN_CLOSEOUT, LOWER_TAIL_CLOSEOUT;
 
         double score(Summary summary) {
             return switch (this) {
                 case MEAN_PNL -> summary.pnl().mean();
                 case LOWER_TAIL -> summary.pnl().lowerTailMean();
                 case DRAWDOWN -> -summary.drawdown().mean();
+                case MEAN_CLOSEOUT -> summary.closeoutPnl().mean();
+                case LOWER_TAIL_CLOSEOUT -> summary.closeoutPnl().lowerTailMean();
             };
         }
     }
@@ -93,10 +106,10 @@ final class Research {
     }
 
     record Design(Tape.Scenario scenario, long firstSeed, int searchCount, int holdoutCount, Config baseline,
-                  Config template, Axis x, Axis y, Objective objective, MarketProgram market) {
+                  Config template, Axis x, Axis y, Objective objective, MarketProgram market, int minMeanVolume) {
         Design(Tape.Scenario scenario, long firstSeed, int searchCount, int holdoutCount, Config baseline,
                Config template, Axis x, Axis y, Objective objective) {
-            this(scenario, firstSeed, searchCount, holdoutCount, baseline, template, x, y, objective, null);
+            this(scenario, firstSeed, searchCount, holdoutCount, baseline, template, x, y, objective, null, 0);
         }
 
         Design {
@@ -107,6 +120,9 @@ final class Research {
             if (x.parameter() == y.parameter() || x.values().size() * y.values().size() > 96) {
                 throw new IllegalArgumentException("Choose two distinct axes with at most 96 configurations");
             }
+            if (minMeanVolume < 0 || minMeanVolume > 25 * MarketProgram.MAX_STEPS) {
+                throw new IllegalArgumentException("Minimum mean filled volume must be between 0 and 12,000 units");
+            }
         }
 
         long firstHoldoutSeed() {
@@ -115,24 +131,26 @@ final class Research {
     }
 
     record Observation(long seed, double pnl, double drawdown, int volume, int peakInventory, Double markout,
-                       double execution, double revaluation, double fees) {
-        static Observation from(long seed, Metrics metrics) {
+                       double execution, double revaluation, double fees, double closeoutPnl, int residualUnits) {
+        static Observation from(long seed, Simulator.Run run) {
+            var metrics = run.metrics();
             return new Observation(seed, metrics.pnl(), metrics.maxDrawdown(), metrics.volume(),
                     metrics.peakInventory(), metrics.markout(), metrics.executionEdge(),
-                    metrics.inventoryRevaluation(), metrics.fees());
+                    metrics.inventoryRevaluation(), metrics.fees(), run.closeout().pnl(), run.closeout().residualUnits());
         }
     }
 
     record Summary(Distribution pnl, Distribution drawdown, Distribution volume, Distribution peakInventory,
                    Distribution markout, double meanExecution, double meanRevaluation, double meanFees,
-                   int wins, int ties, int losses) {}
+                   int wins, int ties, int losses, Distribution closeoutPnl, Distribution residualUnits) {}
 
-    record Cell(int x, int y, Config config, Summary search, List<Observation> variants) {}
+    record Cell(int x, int y, Config config, Summary search, List<Observation> variants, double meanVolume,
+                boolean eligible) {}
     record Holdout(long firstSeed, List<Observation> baselines, List<Observation> variants,
-                   Summary summary, Interval meanPnlInterval) {}
+                   Summary summary, Interval meanPnlInterval, Interval meanCloseoutInterval, double meanVolume) {}
     record Result(Design design, List<Integer> xValues, List<Integer> yValues,
                   List<Observation> searchBaselines, List<Cell> cells, Cell selected, Holdout holdout,
-                  List<ResearchFrontier.Point> frontier) {}
+                  List<ResearchFrontier.Point> frontier, List<ResearchFrontier.Point> closeoutFrontier) {}
     private record Sample(long seed, List<Tape.Frame> tape, Observation baseline) {}
 
     private Research() {}
@@ -147,14 +165,17 @@ final class Research {
             for (int x : xValues) {
                 Config config = design.y().parameter().apply(design.x().parameter().apply(design.template(), x), y);
                 var variants = evaluate(design, search, config);
-                cells.add(new Cell(x, y, config, summarize(baselines, variants), variants));
+                double meanVolume = meanVolume(variants);
+                cells.add(new Cell(x, y, config, summarize(baselines, variants), variants, meanVolume,
+                        meanVolume >= design.minMeanVolume()));
             }
         }
         // Comparators operate only on the search split. Ties prefer less drawdown, then lower axis values.
         var rank = Comparator.<Cell>comparingDouble(cell -> design.objective().score(cell.search())).reversed()
                 .thenComparingDouble(cell -> cell.search().drawdown().mean())
                 .thenComparingInt(Cell::x).thenComparingInt(Cell::y);
-        var selected = cells.stream().min(rank).orElseThrow();
+        var selected = cells.stream().filter(Cell::eligible).min(rank).orElseThrow(() ->
+                new NoEligibleCell(cells.stream().mapToDouble(Cell::meanVolume).max().orElseThrow()));
 
         var holdoutSamples = sample(design, design.firstHoldoutSeed(), design.holdoutCount());
         var holdoutBaselines = holdoutSamples.stream().map(Sample::baseline).toList();
@@ -162,8 +183,11 @@ final class Research {
         double[] deltas = differences(holdoutBaselines, holdoutVariants, Observation::pnl);
         long bootstrapSeed = design.firstHoldoutSeed() ^ BOOTSTRAP_SALT;
         var holdout = new Holdout(design.firstHoldoutSeed(), holdoutBaselines, holdoutVariants,
-                summarize(holdoutBaselines, holdoutVariants), ResearchStatistics.bootstrapMean(deltas, bootstrapSeed));
-        return new Result(design, xValues, yValues, baselines, List.copyOf(cells), selected, holdout, ResearchFrontier.build(cells));
+                summarize(holdoutBaselines, holdoutVariants), ResearchStatistics.bootstrapMean(deltas, bootstrapSeed),
+                ResearchStatistics.bootstrapMean(differences(holdoutBaselines, holdoutVariants, Observation::closeoutPnl),
+                        bootstrapSeed), meanVolume(holdoutVariants));
+        return new Result(design, xValues, yValues, baselines, List.copyOf(cells), selected, holdout,
+                ResearchFrontier.build(cells, Observation::pnl), ResearchFrontier.build(cells, Observation::closeoutPnl));
     }
 
     private static List<Sample> sample(Design design, long firstSeed, int count) {
@@ -171,14 +195,18 @@ final class Research {
         for (long seed = firstSeed; seed < firstSeed + count; seed++) {
             var tape = Tape.generate(design.scenario(), seed, design.market());
             samples.add(new Sample(seed, tape,
-                    Observation.from(seed, Simulator.summarize(tape, design.baseline()))));
+                    Observation.from(seed, Simulator.evaluate(tape, design.baseline()))));
         }
         return List.copyOf(samples);
     }
 
     private static List<Observation> evaluate(Design design, List<Sample> samples, Config config) {
         return samples.stream().map(sample -> config.equals(design.baseline()) ? sample.baseline()
-                : Observation.from(sample.seed(), Simulator.summarize(sample.tape(), config))).toList();
+                : Observation.from(sample.seed(), Simulator.evaluate(sample.tape(), config))).toList();
+    }
+
+    private static double meanVolume(List<Observation> observations) {
+        return observations.stream().mapToInt(Observation::volume).average().orElseThrow();
     }
 
     static Summary summarize(List<Observation> baseline, List<Observation> variants) {
@@ -203,7 +231,9 @@ final class Research {
                 ResearchStatistics.describe(differences(baseline, variants, Observation::volume)),
                 ResearchStatistics.describe(differences(baseline, variants, Observation::peakInventory)),
                 ResearchStatistics.describe(markout), execution / pnl.length, revaluation / pnl.length,
-                fees / pnl.length, wins, pnl.length - wins - losses, losses);
+                fees / pnl.length, wins, pnl.length - wins - losses, losses,
+                ResearchStatistics.describe(differences(baseline, variants, Observation::closeoutPnl)),
+                ResearchStatistics.describe(differences(baseline, variants, Observation::residualUnits)));
     }
 
     private static double[] differences(List<Observation> baseline, List<Observation> variants,

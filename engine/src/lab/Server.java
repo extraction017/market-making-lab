@@ -59,6 +59,8 @@ public final class Server {
                         }
                     }
                 }
+            } catch (Research.NoEligibleCell ex) {
+                json(exchange, 422, new Message(ex.getMessage()));
             } catch (IllegalArgumentException ex) {
                 json(exchange, 400, new Message("Invalid simulation settings"));
             }

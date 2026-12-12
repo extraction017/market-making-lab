@@ -2,7 +2,7 @@ import { ArrowDownToLine, ArrowRight } from 'lucide-react'
 import { useState } from 'react'
 import { download } from '../api'
 import { format, type Setup } from '../model'
-import { metrics, objectives, parameters, resultSetup, type Cell, type Metric, type Observation, type ResearchResult, type Summary } from './model'
+import { isCloseoutObjective, metrics, objectives, parameters, resultSetup, type Cell, type Metric, type Observation, type ResearchResult, type Summary } from './model'
 import { pairSeeds, SeedPlot } from './SeedPlot'
 import { RiskFrontier } from './RiskFrontier'
 import { SensitivityGrid } from './SensitivityGrid'
@@ -13,8 +13,10 @@ function deltaFormat(value: number | null, digits = 1) {
 
 function Outcome({ result, onReplay, replayBusy }: { result: ResearchResult; onReplay: (setup: Setup) => void; replayBusy: boolean }) {
   const { holdout, selected, design } = result
-  const { low, high } = holdout.meanPnlInterval
   const { summary } = holdout
+  const closeout = isCloseoutObjective(design.objective)
+  const primary = closeout ? summary.closeoutPnl : summary.pnl
+  const { low, high } = closeout ? holdout.meanCloseoutInterval : holdout.meanPnlInterval
   const range = low <= 0 && high >= 0 ? 'The interval includes zero.'
     : high < 0 ? 'The interval lies below zero.' : 'The interval lies above zero.'
   const x = parameters[design.x.parameter]
@@ -37,11 +39,14 @@ function Outcome({ result, onReplay, replayBusy }: { result: ResearchResult; onR
         </button>
       </div>
       <dl className="holdout-values">
-        <div><dt>Mean P&L difference</dt><dd>{deltaFormat(summary.pnl.mean)}<span>tick × unit</span></dd></div>
+        <div><dt>Mean {closeout ? 'closeout ' : ''}P&L difference</dt><dd>{deltaFormat(primary.mean)}<span>tick × unit</span></dd></div>
         <div><dt>95% bootstrap interval</dt><dd>{deltaFormat(low)} to {deltaFormat(high)}<span>tick × unit</span></dd></div>
-        <div><dt>Variant wins</dt><dd>{summary.wins} / {summary.pnl.count}<span>{summary.ties} ties</span></dd></div>
-        <div><dt>Worst-decile mean</dt><dd>{deltaFormat(summary.pnl.lowerTailMean)}<span>tick × unit</span></dd></div>
+        <div><dt>Worst-decile mean</dt><dd>{deltaFormat(primary.lowerTailMean)}<span>tick × unit</span></dd></div>
+        <div><dt>Variant mean volume</dt><dd>{format(holdout.meanVolume)}<span>units / seed</span></dd></div>
       </dl>
+      <p className="research-note">{closeout ? 'Marked' : 'Closeout'} P&L difference {deltaFormat(closeout ? summary.pnl.mean : summary.closeoutPnl.mean)}
+        {' '}tick × unit · Residual inventory difference {deltaFormat(summary.residualUnits.mean)} units
+        {design.minMeanVolume > 0 && <> · Search volume {format(selected.meanVolume)} units (minimum {design.minMeanVolume})</>}.</p>
       <p className="research-note">{range} The interval reflects seed variation within the synthetic experiment.</p>
     </div>
   </section>
@@ -86,8 +91,9 @@ function Evidence({ result, cell, metric, onReplay, replayBusy, onExplain }: {
 
   function csv() {
     const field = (item: Observation) => [item.pnl, item.drawdown, item.volume, item.peakInventory, item.markout ?? '',
-      item.execution, item.revaluation, item.fees].join(',')
-    const headers = ['pnl', 'drawdown', 'volume', 'peak_inventory', 'markout', 'execution', 'revaluation', 'fees']
+      item.execution, item.revaluation, item.fees, item.closeoutPnl, item.residualUnits].join(',')
+    const headers = ['pnl', 'drawdown', 'volume', 'peak_inventory', 'markout', 'execution', 'revaluation', 'fees',
+      'closeout_pnl', 'residual_units']
     const header = ['seed', ...headers.map(key => 'baseline_' + key), ...headers.map(key => 'variant_' + key)].join(',')
     const body = pairs.map(pair => pair.seed + ',' + field(pair.baseline) + ',' + field(pair.variant))
     download('market-making-' + split + '-' + inspected.x + '-' + inspected.y + '.csv', [header, ...body].join('\n'), 'text/csv')
@@ -141,7 +147,7 @@ export function ResearchResults({ result, onReplay, replayBusy, onExplain }: {
   onExplain: (setup: Setup) => void
 }) {
   const [cell, setCell] = useState(() => result.cells.find(item => item.x === result.selected.x && item.y === result.selected.y)!)
-  const [metric, setMetric] = useState<Metric>('pnl')
+  const [metric, setMetric] = useState<Metric>(isCloseoutObjective(result.design.objective) ? 'closeoutPnl' : 'pnl')
   return <div className="column research-results">
     <Outcome result={result} onReplay={onReplay} replayBusy={replayBusy} />
     <SensitivityGrid result={result} selected={cell} metric={metric} onCell={setCell} onMetric={setMetric} />
@@ -155,10 +161,11 @@ export function ResearchResults({ result, onReplay, replayBusy, onExplain }: {
       </div>
       <dl>
         <div><dt>Pairing</dt><dd>Within each seed, all configurations use the same synthetic prices and incoming orders, with an independent book per run.</dd></div>
-        <div><dt>Selection</dt><dd>The objective ranks search-seed results. Ties favor lower mean drawdown, then lower horizontal and vertical parameter values.</dd></div>
+        <div><dt>Selection</dt><dd>The objective ranks search cells that meet the minimum mean filled volume. Ties favor lower mean drawdown, then lower axis values.</dd></div>
         <div><dt>Holdout interval</dt><dd>The engine resamples paired seed differences 2,000 times and reports the 2.5th and 97.5th percentiles of the sample mean.</dd></div>
         <div><dt>Exposure</dt><dd>Maximum drawdown is the largest drop from a previous P&L peak, starting from zero. The worst-decile mean averages the lowest 10% of differences, rounding the count up.</dd></div>
         <div><dt>Markout sample</dt><dd>Each run weights eligible fills by size. The report averages differences across seeds where both runs had eligible fills.</dd></div>
+        <div><dt>Closeout</dt><dd>The engine sweeps final visible background depth with a 1 bp taker fee. Residual units stay marked at the final reference and are reported separately.</dd></div>
       </dl>
     </section>
   </div>

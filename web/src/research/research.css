@@ -119,6 +119,7 @@
 .matrix-cell.down { background: color-mix(in srgb, var(--negative-cell) calc(18% + 82% * var(--intensity)), var(--research-surface)); }
 .matrix-cell[aria-pressed=true] { border-color: var(--accent-strong); box-shadow: inset 0 0 0 1px var(--accent-strong); }
 .matrix-cell:hover { border-color: var(--accent); }
+.matrix-cell.below-volume { border-style: dashed; border-color: var(--muted); }
 .matrix-cell i, .matrix-winner i { width: 5px; height: 5px; border-radius: 50%; background: var(--research-accent); }
 .matrix-cell i { position: absolute; top: 3px; right: 3px; }
 .matrix-key { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font: 10px var(--mono); color: var(--muted); margin: 11px 0 7px; }

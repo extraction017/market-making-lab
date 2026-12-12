@@ -21,9 +21,10 @@ public final class EngineTest {
         jsonEscapesControlCharacters();
         ResearchTest.run();
         SimulationExpansionTest.run();
+        InventoryControlTest.run();
         ExperimentCliTest.run();
         StockReplayTest.run();
-        System.out.println("27 engine checks passed");
+        System.out.println("31 engine checks passed");
     }
 
     private static void priceTimeAndPartialFills() {

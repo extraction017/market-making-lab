@@ -1,5 +1,9 @@
 export async function request<T>(url: string, signal?: AbortSignal): Promise<T> {
   const response = await fetch(url, { signal })
+  if (response.status === 422) {
+    const body = await response.json().catch(() => null)
+    if (typeof body?.message === 'string') throw new Error(body.message)
+  }
   if (!response.ok) throw new Error('The simulation request failed. Check your settings and try again.')
   return response.json() as Promise<T>
 }

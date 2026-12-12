@@ -36,7 +36,8 @@ final class SimulationRequests {
                 number(parameters, "holdoutCount", 24), config(parameters, "a", 2), config(parameters, "b", 5),
                 axis(parameters, "x", Research.Parameter.SPREAD, 1, 8, 1),
                 axis(parameters, "y", Research.Parameter.LATENCY, 0, 1000, 250),
-                Research.Objective.valueOf(parameters.getOrDefault("objective", "MEAN_PNL")), marketFor(scenario, parameters));
+                Research.Objective.valueOf(parameters.getOrDefault("objective", "MEAN_PNL")), marketFor(scenario, parameters),
+                number(parameters, "minMeanVolume", 0));
         return Research.run(design);
     }
 
@@ -93,7 +94,8 @@ final class SimulationRequests {
                 number(parameters, prefix + "Latency", 0), number(parameters, prefix + "Skew", 0),
                 number(parameters, prefix + "Fee", 0), new QuotePolicy(number(parameters, prefix + "Size", 4),
                 number(parameters, prefix + "PositionLimit", 0), number(parameters, prefix + "Reprice", 1),
-                number(parameters, prefix + "MaxAge", 0), number(parameters, prefix + "Adaptation", 0)));
+                number(parameters, prefix + "MaxAge", 0), number(parameters, prefix + "Adaptation", 0),
+                number(parameters, prefix + "InventoryRisk", 0)));
     }
 
     private static int number(Map<String, String> parameters, String key, int fallback) {

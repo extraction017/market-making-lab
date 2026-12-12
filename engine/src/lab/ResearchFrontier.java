@@ -3,6 +3,7 @@ package lab;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
+import java.util.function.ToDoubleFunction;
 
 final class ResearchFrontier {
     record Point(int x, int y, double meanPnl, double lowerTailPnl, double meanDrawdown,
@@ -11,8 +12,8 @@ final class ResearchFrontier {
 
     private ResearchFrontier() {}
 
-    static List<Point> build(List<Research.Cell> cells) {
-        var candidates = cells.stream().map(ResearchFrontier::candidate).toList();
+    static List<Point> build(List<Research.Cell> cells, ToDoubleFunction<Research.Observation> pnlMeasure) {
+        var candidates = cells.stream().map(cell -> candidate(cell, pnlMeasure)).toList();
         var points = new ArrayList<Point>(candidates.size());
         for (Candidate target : candidates) {
             int better = 0;
@@ -27,9 +28,9 @@ final class ResearchFrontier {
                 .thenComparingInt(Point::x).thenComparingInt(Point::y)).toList();
     }
 
-    private static Candidate candidate(Research.Cell cell) {
+    private static Candidate candidate(Research.Cell cell, ToDoubleFunction<Research.Observation> pnlMeasure) {
         var values = cell.variants();
-        var pnl = ResearchStatistics.describe(values.stream().mapToDouble(Research.Observation::pnl).toArray());
+        var pnl = ResearchStatistics.describe(values.stream().mapToDouble(pnlMeasure).toArray());
         double meanDrawdown = values.stream().mapToDouble(Research.Observation::drawdown).average().orElseThrow();
         double meanInventory = values.stream().mapToDouble(Research.Observation::peakInventory).average().orElseThrow();
         return new Candidate(cell.x(), cell.y(), pnl.mean(), pnl.lowerTailMean(), meanDrawdown, meanInventory);

@@ -34,7 +34,8 @@ final class Simulator {
                  int executedAtBetterPrices, int makerFilled, boolean quoteRejected) {}
 
     enum QuoteAction { POSTED, KEPT, REPRICED, REFRESHED, RESIZED, RISK_LIMITED, REJECTED }
-    record Decision(int tick, int dueTick, int inventory, int bid, int ask, int size, QuoteSignal.Reading signal) {}
+    record Decision(int tick, int dueTick, int inventory, Integer bid, Integer ask, int size,
+                    QuoteSignal.Reading signal, @Json.OmitIfNull InventoryControl.Reading control) {}
     record QuoteState(long id, int price, int remaining, int postedTick) {}
     record QuoteUpdate(QuoteAction action, int capacity, QuoteState previous, QuoteState live) {}
     record Arrival(Decision decision, QuoteUpdate bid, QuoteUpdate ask) {}
@@ -53,7 +54,7 @@ final class Simulator {
                    long inventoryRevaluation, double maxDrawdown) {}
 
     record Run(Config config, List<Point> points, List<Fill> fills, Metrics metrics,
-               Diagnostics.Report diagnostics, TerminalBook terminal) {}
+               Diagnostics.Report diagnostics, TerminalBook terminal, TerminalBook.Closeout closeout) {}
     record Comparison(Scenario scenario, long seed, int tickMs, int markoutMs, MarketProgram market,
                       Run baseline, Run variant, ReplayManifest manifest, PairAudit.Audit audit) {}
     record SeedResult(long seed, double baselinePnl, double variantPnl, double delta) {}
@@ -70,7 +71,8 @@ final class Simulator {
             this.side = side;
         }
 
-        QuoteUpdate update(Book book, int target, int capacity, int tick, QuotePolicy policy, boolean capture) {
+        QuoteUpdate update(Book book, Integer target, int inventory, int tick, QuotePolicy policy, boolean capture) {
+            int capacity = target == null ? 0 : policy.capacity(side, inventory);
             QuoteState previous = capture ? state(book) : null;
             QuoteAction action;
             int remaining = book.remaining(id);
@@ -145,17 +147,21 @@ final class Simulator {
         return run(tape, config, false).metrics();
     }
 
+    static Run evaluate(List<Frame> tape, Config config) {
+        return run(tape, config, false, true, null);
+    }
+
     static List<StudyPoint> study(List<Frame> tape, Config config) {
         var points = new ArrayList<StudyPoint>(tape.size());
-        run(tape, config, false, points::add);
+        run(tape, config, false, false, points::add);
         return points;
     }
 
     private static Run run(List<Frame> tape, Config config, boolean capture) {
-        return run(tape, config, capture, null);
+        return run(tape, config, capture, capture, null);
     }
 
-    private static Run run(List<Frame> tape, Config config, boolean capture, Consumer<StudyPoint> study) {
+    private static Run run(List<Frame> tape, Config config, boolean capture, boolean closeout, Consumer<StudyPoint> study) {
         Book book = new Book();
         WorkingQuote bid = new WorkingQuote(Side.BUY);
         WorkingQuote ask = new WorkingQuote(Side.SELL);
@@ -179,6 +185,7 @@ final class Simulator {
         int delay = (config.latencyMs() + Tape.TICK_MS - 1) / Tape.TICK_MS;
         QuotePolicy policy = config.policy();
         QuoteSignal signals = new QuoteSignal();
+        var control = InventoryControl.prepare(config, tape.size());
 
         for (Frame frame : tape) {
             int mid = frame.reference();
@@ -208,17 +215,20 @@ final class Simulator {
             int tilt = Math.clamp(inventory * config.skew() / 4, -10, 10);
             QuoteSignal.Reading signal = signals.read(policy.adaptiveMode());
             int center = mid + signal.centerShift();
-            int spread = config.halfSpread() + signal.extraSpread();
-            int bidDistance = Math.max(1, spread + tilt);
-            int askDistance = Math.max(1, spread - tilt);
-            var decision = new Decision(tick, tick + delay, inventory, center - bidDistance, center + askDistance,
-                    policy.orderSize(), signal);
+            int dueTick = tick + delay;
+            var reading = control == null ? null : control.read(dueTick, inventory);
+            Double bidDistance = reading == null ? Double.valueOf(config.halfSpread()) : reading.bidDistance();
+            Double askDistance = reading == null ? Double.valueOf(config.halfSpread()) : reading.askDistance();
+            var decision = new Decision(tick, dueTick, inventory,
+                    target(center, Side.BUY, bidDistance, signal.extraSpread() + tilt),
+                    target(center, Side.SELL, askDistance, signal.extraSpread() - tilt),
+                    policy.orderSize(), signal, reading);
             pending.add(decision);
             Arrival arrival = null;
             while (!pending.isEmpty() && pending.peek().dueTick() <= tick) {
                 Decision due = pending.remove();
-                QuoteUpdate bidUpdate = bid.update(book, due.bid(), policy.capacity(Side.BUY, inventory), tick, policy, capture);
-                QuoteUpdate askUpdate = ask.update(book, due.ask(), policy.capacity(Side.SELL, inventory), tick, policy, capture);
+                QuoteUpdate bidUpdate = bid.update(book, due.bid(), inventory, tick, policy, capture);
+                QuoteUpdate askUpdate = ask.update(book, due.ask(), inventory, tick, policy, capture);
                 if (capture) arrival = new Arrival(due, bidUpdate, askUpdate);
             }
 
@@ -282,12 +292,20 @@ final class Simulator {
             }
         }
 
-        double pnl = equity(cash, inventory, tape.getLast().reference());
+        int finalReference = tape.getLast().reference();
+        double pnl = equity(cash, inventory, finalReference);
+        var terminal = closeout ? TerminalBook.capture(book, finalReference, inventory) : null;
         Double meanMarkout = markedVolume == 0 ? null : (double) totalMarkout / markedVolume;
         return new Run(config, List.copyOf(points), List.copyOf(fills),
                 new Metrics(fillCount, volume, pnl, meanMarkout, markedVolume, peak, inventory, fees / 10_000.0,
                         executionEdge, inventoryRevaluation, maxDrawdown), capture ? Diagnostics.analyze(points, fills) : null,
-                capture ? TerminalBook.capture(book, tape.getLast().reference(), inventory) : null);
+                capture ? terminal : null, closeout ? terminal.closeout(pnl, TerminalBook.RESEARCH_TAKER_BPS) : null);
+    }
+
+    private static Integer target(int center, Side side, Double modelDistance, int adjustment) {
+        if (modelDistance == null) return null;
+        int distance = Math.max(1, (int) Math.ceil(modelDistance + adjustment));
+        return center - side.sign * distance;
     }
 
     private static double equity(long cash, int inventory, int reference) {

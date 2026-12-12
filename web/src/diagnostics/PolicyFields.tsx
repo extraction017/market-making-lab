@@ -22,7 +22,7 @@ export function PolicyFields({ setup, onChange }: { setup: Setup; onChange: (set
 
   return <details className="policy-settings">
     <summary><SlidersHorizontal size={13} /> Quote policy</summary>
-    <p>Zero removes the position or quote-age limit. The reprice threshold keeps a live quote in its queue until the price change reaches that many ticks.</p>
+    <p>Zero quote age disables timed refresh. The reprice threshold lets a live quote keep its queue position through smaller price changes.</p>
     <div className="config-grid">
       <span /><RunLabel run="baseline" /><RunLabel run="variant" />
       {fields.map(({ key, label, unit, min, max, step }) => <div className="config-row" key={key}>
@@ -32,7 +32,16 @@ export function PolicyFields({ setup, onChange }: { setup: Setup; onChange: (set
           value={Number.isNaN(setup[run.key].policy[key]) ? '' : setup[run.key].policy[key]}
           onChange={event => update(run.key, key, event.target.valueAsNumber)} />)}
       </div>)}
+      <div className="config-row">
+        <div className="config-title">Inventory control<small>risk level</small></div>
+        {sides.map(run => <select key={run.key} aria-label={(run.key === 'a' ? 'Baseline' : 'Variant') + ' inventory control'}
+          value={setup[run.key].policy.inventoryRisk ?? 0} onChange={event => update(run.key, 'inventoryRisk', Number(event.target.value))}>
+          <option value={0}>Off</option>
+          {Array.from({ length: 10 }, (_, index) => index + 1).map(risk => <option key={risk} value={risk}>{risk}</option>)}
+        </select>)}
+      </div>
     </div>
+    <p>Inventory control adjusts both quotes for inventory and time to session end. A zero position limit uses a 20-unit cap with inventory control and leaves inventory uncapped with it off.</p>
     <div className="signal-policy-fields">
       {sides.map(run => <label key={run.key}>
         <span><RunLabel run={run.label} /> signal rule</span>

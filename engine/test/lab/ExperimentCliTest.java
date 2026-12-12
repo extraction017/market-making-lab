@@ -24,6 +24,9 @@ final class ExperimentCliTest {
     private static void fingerprintsControlExitStatus() {
         var source = Simulator.compare(Tape.Scenario.ADVERSE, 42,
                 new Simulator.Config(2, 0, 0, 0), new Simulator.Config(5, 0, 0, 0));
+        require(source.manifest().baselineSha256().equals("5f405e49abe45667666a21919427923c55e7b773b7217cd8d0c6526fee21b556")
+                        && source.manifest().variantSha256().equals("6ff46501216bdd16130aa87ef1b02e3308503f052b62ec0fb3e7407d2b8e5e78"),
+                "Existing saved replays must keep their fingerprints");
         var same = cli("compare", "--format=summary", "--expect-tape=" + source.manifest().tapeSha256());
         require(same.status() == 0 && same.text().contains(source.manifest().baselineSha256()), "Comparison should verify its tape");
         var changed = cli("compare", "--seed=43", "--expect-tape=" + source.manifest().tapeSha256());

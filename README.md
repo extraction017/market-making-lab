@@ -16,12 +16,26 @@ Use **Practice blind** for a fresh prediction. The workbench also guides you thr
 
 | Workflow | What you can inspect |
 | --- | --- |
-| **Parameter sweep** | Search across two quote parameters on shared seeds. Inspect the sensitivity matrix and P&L–drawdown frontier. Evaluate the search winner on a disjoint holdout and replay any evidence seed. |
+| **Parameter sweep** | Search across two quote parameters on shared seeds. Rank by marked or closeout P&L, downside or drawdown. Set a minimum search volume, inspect both P&L–drawdown frontiers and evaluate the winner on separate holdout seeds. |
 | **Rule attribution** | Evaluate every combination of changed settings. Compare exact Shapley contributions, first-versus-last effects and pair interactions. |
 | **Event study** | Align non-overlapping windows around a tape trigger, pool results by seed, and compare reference, P&L or inventory paths. Jump back into an individual event. |
 | **Market Studio** | Compose synthetic phases with distinct price movement, order flow and depth. Inspect realized events, run controlled stresses, or send the tape to the Workbench or Research Lab. |
 | **Stock Replay** | Play a multi-session stock tape at market speed or in slow motion. Compare hypothetical fills under two quote policies on the same recorded events. |
 | **Notebook** | Save an event with observations, export a notebook, and open a replay link with tape and run fingerprints. |
+
+### Optimize inventory control
+
+In the Workbench, open **Quote policy** and set **Inventory control** to a risk level from 1 to 10. Run a comparison and open **Session diagnostics → Quote signals** to inspect the model's bid and ask distances and the remaining time at quote arrival. The policy solves a finite-horizon inventory model before replay, then sends its quotes through the same matching and latency path as a fixed policy.
+
+This sweep varies inventory risk and spread in a falling market. It requires the variant to fill at least 70 units per search seed on average and ranks eligible configurations by mean paired closeout P&L.
+
+```sh
+bash scripts/experiment research --scenario=INVENTORY --aPositionLimit=20 --bPositionLimit=20 \
+  --x=INVENTORY_RISK --xStart=0 --xEnd=10 --xStep=2 --y=SPREAD --yStart=1 --yEnd=4 --yStep=1 \
+  --objective=MEAN_CLOSEOUT --minMeanVolume=70 --format=summary
+```
+
+To reproduce the sweep in the browser, choose **Inventory risk** in the Workbench, set both position limits to 20 and set the variant's linear inventory skew to zero. Run the comparison and select **Sweep this setup**. Use **Inventory control risk** from 0 to 10 by 2 and **Half-spread** from 1 to 4 by 1. Select the mean closeout objective and enter 70 as the minimum volume. The closeout metrics show the effect of sweeping available final depth at a 1 bp taker fee, along with any units that remain open.
 
 ## Replay a stock
 
@@ -78,7 +92,7 @@ The **Verify** workflow runs the free CLI over the commits in a pull request or 
 | --- | --- |
 | `engine/src/lab/Book.java` | Price-time priority, post-only orders, cancel and partial execution |
 | `engine/src/lab/Tape.java`, `MarketProgram.java` | Seeded market inputs and programmable regimes |
-| `engine/src/lab/Simulator.java`, `QuotePolicy.java` | Quote decisions and arrival, position limits, matching, fixed-point cash accounting |
+| `engine/src/lab/Simulator.java`, `QuotePolicy.java`, `InventoryControl.java` | Quote decisions and arrival, finite-horizon inventory control, position limits, matching, fixed-point cash accounting |
 | `engine/src/lab/Research.java`, `EventStudy.java`, `PolicyAttribution.java` | Paired sweeps, holdouts, event alignment and exhaustive policy combinations |
 | `engine/src/lab/SimulationRequests.java` | Common HTTP and CLI experiment entry points |
 | `engine/src/lab/AlpacaHistory.java`, `StockTape.java` | Stock calendar, paginated market-data merge and binary recordings |

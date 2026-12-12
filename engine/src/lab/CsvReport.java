@@ -43,21 +43,24 @@ final class CsvReport {
 
     private void research(Research.Result research) {
         row("split", "x", "y", "seed", "baseline_pnl", "variant_pnl", "paired_difference",
-                "baseline_drawdown", "variant_drawdown", "baseline_markout", "variant_markout");
+                "baseline_drawdown", "variant_drawdown", "baseline_markout", "variant_markout",
+                "baseline_closeout_pnl", "variant_closeout_pnl", "closeout_pnl_difference",
+                "baseline_residual_units", "variant_residual_units", "variant_volume", "search_mean_volume", "search_eligible");
         for (var cell : research.cells()) {
             for (int i = 0; i < cell.variants().size(); i++) {
-                observation("search", cell.x(), cell.y(), research.searchBaselines().get(i), cell.variants().get(i));
+                observation("search", cell, research.searchBaselines().get(i), cell.variants().get(i));
             }
         }
         var holdout = research.holdout();
         for (int i = 0; i < holdout.variants().size(); i++) {
-            observation("holdout", research.selected().x(), research.selected().y(), holdout.baselines().get(i),
-                    holdout.variants().get(i));
+            observation("holdout", research.selected(), holdout.baselines().get(i), holdout.variants().get(i));
         }
     }
 
-    private void observation(String split, int x, int y, Research.Observation a, Research.Observation b) {
-        row(split, x, y, a.seed(), a.pnl(), b.pnl(), b.pnl() - a.pnl(), a.drawdown(), b.drawdown(), a.markout(), b.markout());
+    private void observation(String split, Research.Cell cell, Research.Observation a, Research.Observation b) {
+        row(split, cell.x(), cell.y(), a.seed(), a.pnl(), b.pnl(), b.pnl() - a.pnl(), a.drawdown(), b.drawdown(), a.markout(), b.markout(),
+                a.closeoutPnl(), b.closeoutPnl(), b.closeoutPnl() - a.closeoutPnl(), a.residualUnits(), b.residualUnits(),
+                b.volume(), cell.meanVolume(), cell.eligible());
     }
 
     private void market(MarketPreview.Preview preview) {
