@@ -1,4 +1,4 @@
-import { ArrowRight } from 'lucide-react'
+import { ArrowRight, FlaskConical } from 'lucide-react'
 import { useId, type FormEvent } from 'react'
 import { RunLabel } from '../Panels'
 import { format, lessons, positionCap, signalNames, type Setup } from '../model'
@@ -35,7 +35,7 @@ function SeedRange({ label, start, count }: { label: string; start: number; coun
   </div>
 }
 
-export function ExperimentDesign({ setup, plan, onChange, onRun, busy, onSetup, onCancel }: {
+export function ExperimentDesign({ setup, plan, onChange, onRun, busy, onSetup, onCancel, onExample, onRestore }: {
   setup: Setup
   plan: Plan
   onChange: (plan: Plan) => void
@@ -43,6 +43,8 @@ export function ExperimentDesign({ setup, plan, onChange, onRun, busy, onSetup, 
   onCancel: () => void
   busy: boolean
   onSetup: () => void
+  onExample: () => void
+  onRestore?: () => void
 }) {
   const columns = axisCount(plan.x)
   const rows = axisCount(plan.y)
@@ -87,6 +89,10 @@ export function ExperimentDesign({ setup, plan, onChange, onRun, busy, onSetup, 
             </div>
           })}</dl>
         </details>
+        <div className="research-source-actions">
+          {onRestore ? <button className="secondary small" type="button" disabled={busy} onClick={onRestore}>Use Workbench setup</button>
+            : <button className="secondary small" type="button" disabled={busy} onClick={onExample}><FlaskConical size={14} /> Load inventory example</button>}
+        </div>
       </div>
       <fieldset disabled={busy} className="axis-grid">
         <legend className="sr-only">Parameter grid</legend>

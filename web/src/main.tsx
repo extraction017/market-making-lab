@@ -1,21 +1,21 @@
 import { lazy, Suspense, useEffect, useRef, useState, type ReactNode } from 'react'
 import { createRoot } from 'react-dom/client'
 import {
-  ArrowDown, ArrowDownToLine, ArrowLeft, ArrowRight, Bookmark, Compass, Grid2X2, Link2, Pause, Play, RotateCcw, Target as TargetIcon,
+  ArrowUp, ArrowRight, BookOpen, ChartNoAxesCombined, FlaskConical, Layers3, NotebookPen, PanelsTopLeft,
 } from 'lucide-react'
 import { download, request } from './api'
-import { Chart } from './Chart'
 import { FillComparison } from './FillComparison'
-import { RegimeReplay } from './market/RegimeReplay'
 import { maxEntries, newEntry, readNotebook, readShare, recipeFor, writeNotebook, type NotebookEntry, type ReplayRecipe } from './notebook/model'
 import { SharePanel } from './notebook/SharePanel'
 import { Verification } from './notebook/Verification'
-import { Overview } from './overview/Overview'
+import { Overview, type ReplayExample } from './overview/Overview'
 import { Investigation } from './overview/Investigation'
 import { QueueExample } from './overview/QueueExample'
-import { Controls, Depth, Fills, Lesson, MetricsStrip, RunLabel, type SelectedFill } from './Panels'
+import { Controls, Fills, Lesson, RunLabel, type SelectedFill } from './Panels'
+import { WorkbenchActions } from './WorkbenchActions'
+import { WorkbenchReplay } from './WorkbenchReplay'
 import {
-  endpoint, format, lessons, preset, price, time,
+  endpoint, format, lessons, preset,
   type Batch, type Comparison, type Mode, type ReplayManifest, type RunKey, type Scenario, type Setup,
 } from './model'
 import './style.css'
@@ -23,6 +23,7 @@ import './diagnostics/diagnostics.css'
 import './research/research.css'
 import './market/market.css'
 import './notebook/notebook.css'
+import './workspace.css'
 
 const ResearchPage = lazy(() => import('./research/ResearchPage').then(module => ({ default: module.ResearchPage })))
 const MarketStudio = lazy(() => import('./market/MarketStudio').then(module => ({ default: module.MarketStudio })))
@@ -33,9 +34,9 @@ const StockReplayPage = lazy(() => import('./stockReplay/StockReplayPage').then(
 const pages = ['overview', 'workbench', 'research', 'market', 'stocks', 'library', 'guide'] as const
 type Page = typeof pages[number]
 
-function readPage(): Page {
-  if (window.location.hash.startsWith('#replay=')) return 'workbench'
-  return pages.find(page => '#' + page === window.location.hash) ?? 'overview'
+function readPage(hash: string): Page {
+  if (hash.startsWith('#replay=')) return 'workbench'
+  return pages.find(page => '#' + page === hash) ?? 'overview'
 }
 
 function LoadingView() {
@@ -48,15 +49,21 @@ function RetainedPage({ active, children }: { active: boolean; children: ReactNo
   return visited || active ? <div hidden={!active}><Suspense fallback={<LoadingView />}>{children}</Suspense></div> : null
 }
 
-const modes: { key: Mode; label: string }[] = [
-  { key: 'pnl', label: 'P&L' }, { key: 'reference', label: 'Reference' }, { key: 'inventory', label: 'Inventory' },
-]
+const destinations = [
+  ['workbench', 'Workbench', 'Workbench', PanelsTopLeft],
+  ['research', 'Research', 'Research', FlaskConical],
+  ['market', 'Market Studio', 'Market', Layers3],
+  ['stocks', 'Stock Replay', 'Stock', ChartNoAxesCombined],
+  ['library', 'Notebook', 'Notebook', NotebookPen],
+] as const
+const evidenceViews = ['Executions', 'Diagnostics', 'Investigation', 'Across seeds'] as const
 
 function App() {
   const [setup, setSetup] = useState<Setup>(() => preset('ADVERSE'))
   const [completedSetup, setCompletedSetup] = useState<Setup>(() => preset('ADVERSE'))
   const [data, setData] = useState<Comparison | null>(null)
-  const [demo, setDemo] = useState<Comparison | null>(null)
+  const [demo, setDemo] = useState<ReplayExample | null>(null)
+  const [demoFailed, setDemoFailed] = useState(false)
   const [researchSetup, setResearchSetup] = useState<Setup>(() => preset('ADVERSE'))
   const [marketSource, setMarketSource] = useState<Setup>(() => preset('REGIME'))
   const [batch, setBatch] = useState<Batch | null>(null)
@@ -72,50 +79,62 @@ function App() {
   const [reveal, setReveal] = useState(false)
   const [blind, setBlind] = useState(false)
   const [playing, setPlaying] = useState(false)
-  const [busy, setBusy] = useState(true)
+  const [showSetup, setShowSetup] = useState(false)
+  const [evidence, setEvidence] = useState<typeof evidenceViews[number]>('Executions')
+  const [busy, setBusy] = useState(false)
   const [batchBusy, setBatchBusy] = useState(false)
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
-  const [page, setPage] = useState(readPage)
-  const [introMotion, setIntroMotion] = useState(() => readPage() === 'overview')
+  const [hash, setHash] = useState(() => window.location.hash)
+  const page = readPage(hash)
   const replay = useRef<HTMLElement>(null)
   const focusFillOnSelect = useRef(false)
+  const sessionRequest = useRef<AbortController | null>(null)
+  const batchRequest = useRef<AbortController | null>(null)
   const maxTick = data ? data.baseline.points.length - 1 : 0
   const dirty = JSON.stringify(setup) !== JSON.stringify(completedSetup)
 
   useEffect(() => {
+    if (page !== 'overview' || demo || demoFailed) return
     const controller = new AbortController()
-    const fragment = window.location.hash
-    const recipe = readShare(fragment)
-    if (fragment.startsWith('#replay=') && !recipe) setError('This replay link could not be read.')
-    const start = recipe?.setup ?? preset('ADVERSE')
-    const demoRequest = request<Comparison>(endpoint('compare', preset('ADVERSE')), controller.signal)
-    void demoRequest.then(setDemo, () => undefined)
-    const session = recipe ? request<Comparison>(endpoint('compare', start), controller.signal) : demoRequest
-    session
-      .then(result => {
-        setData(result)
-        setSetup(start)
-        setCompletedSetup(start)
-        setExpected(recipe?.manifest)
-        placeReplay(result, recipe?.anchor)
-      })
-      .catch(error => { if (!controller.signal.aborted) setError(error.message) })
-      .finally(() => { if (!controller.signal.aborted) setBusy(false) })
+    void request<ReplayExample>('/api/replay-example', controller.signal)
+      .then(setDemo, () => { if (!controller.signal.aborted) setDemoFailed(true) })
     return () => controller.abort()
-  }, [])
+  }, [demo, demoFailed, page])
+
+  useEffect(() => {
+    if (readPage(hash) !== 'workbench') return
+    const recipe = readShare(hash)
+    if (recipe) {
+      setSetup(recipe.setup)
+      setPrediction(null)
+      setReveal(false)
+      setEvidence('Executions')
+      void run(recipe.setup, false, recipe.anchor, false, recipe.manifest, true)
+      return
+    }
+    if (!data && !sessionRequest.current) void run(setup, false)
+    if (hash.startsWith('#replay=')) setError('This replay link could not be read.')
+  }, [hash])
 
   useEffect(() => {
     function syncPage() {
       setPlaying(false)
-      setIntroMotion(false)
-      setPage(readPage())
+      setShare(null)
+      setHash(window.location.hash)
+    }
+    function pauseWhenHidden() {
+      if (document.hidden) setPlaying(false)
     }
     window.addEventListener('popstate', syncPage)
     window.addEventListener('hashchange', syncPage)
+    document.addEventListener('visibilitychange', pauseWhenHidden)
     return () => {
       window.removeEventListener('popstate', syncPage)
       window.removeEventListener('hashchange', syncPage)
+      document.removeEventListener('visibilitychange', pauseWhenHidden)
+      sessionRequest.current?.abort()
+      batchRequest.current?.abort()
     }
   }, [])
 
@@ -152,14 +171,23 @@ function App() {
     }
   }
 
-  async function run(next = setup, checkPrediction = true, anchor?: number, fromFill = false, manifest?: ReplayManifest) {
-    if (busy || batchBusy) return
+  async function run(next = setup, checkPrediction = true, anchor?: number, fromFill = false, manifest?: ReplayManifest, replace = false) {
+    if (!replace && (batchRequest.current || sessionRequest.current)) return
+    sessionRequest.current?.abort()
+    if (replace && batchRequest.current) {
+      batchRequest.current.abort()
+      batchRequest.current = null
+      setBatchBusy(false)
+    }
+    const controller = new AbortController()
+    sessionRequest.current = controller
     setBusy(true)
     setPlaying(false)
     setError('')
     setNotice('')
     try {
-      const result = await request<Comparison>(endpoint('compare', next))
+      const result = await request<Comparison>(endpoint('compare', next), controller.signal)
+      if (controller.signal.aborted) return
       setData(result)
       setCompletedSetup(next)
       setBatch(null)
@@ -170,29 +198,41 @@ function App() {
       }
       setReveal(checkPrediction && prediction !== null)
       setBlind(false)
+      setShowSetup(false)
     } catch (error) {
+      if (controller.signal.aborted) return
       if (fromFill) return (error as Error).message
       setError((error as Error).message)
     } finally {
-      setBusy(false)
+      if (sessionRequest.current === controller) {
+        sessionRequest.current = null
+        setBusy(false)
+      }
     }
   }
 
   async function runBatch() {
+    if (batchRequest.current || sessionRequest.current) return
+    const controller = new AbortController()
+    batchRequest.current = controller
     setBatchBusy(true)
     setError('')
     try {
-      setBatch(await request<Batch>(endpoint('batch', completedSetup)))
+      const result = await request<Batch>(endpoint('batch', completedSetup), controller.signal)
+      if (!controller.signal.aborted) setBatch(result)
     } catch (error) {
-      setError((error as Error).message)
+      if (!controller.signal.aborted) setError((error as Error).message)
     } finally {
-      setBatchBusy(false)
+      if (batchRequest.current === controller) {
+        batchRequest.current = null
+        setBatchBusy(false)
+      }
     }
   }
 
   function save() {
     if (!data) return
-    const recipe = recipeFor(completedSetup, data, selected?.fill.tick ?? tick)
+    const recipe = recipeFor(completedSetup, data, tick)
     if (notebook.some(item => item.manifest?.tapeSha256 === recipe.manifest?.tapeSha256
       && item.manifest?.baselineSha256 === recipe.manifest?.baselineSha256
       && item.manifest?.variantSha256 === recipe.manifest?.variantSha256 && item.anchor === recipe.anchor)) {
@@ -220,14 +260,16 @@ function App() {
   function changePage(next: Page) {
     if (next === page) return
     setPlaying(false)
-    setIntroMotion(false)
-    window.history.pushState(null, '', '#' + next)
-    setPage(next)
+    const nextHash = '#' + next
+    window.history.pushState(null, '', nextHash)
+    setHash(nextHash)
     window.scrollTo(0, 0)
+    requestAnimationFrame(() => document.getElementById('main-content')?.focus({ preventScroll: true }))
   }
 
   function openReplay(next: Setup, anchor?: number, manifest?: ReplayManifest) {
     if (busy || batchBusy) return
+    if (page !== 'workbench') setEvidence('Executions')
     changePage('workbench')
     setSetup(next)
     setPrediction(null)
@@ -256,6 +298,11 @@ function App() {
     replay.current?.scrollIntoView({ block: 'start' })
   }
 
+  function showFill() {
+    setEvidence('Executions')
+    requestAnimationFrame(() => document.getElementById('fill-comparison-heading')?.focus())
+  }
+
   return <>
     <a className="skip-content" href="#main-content" onClick={event => {
       event.preventDefault()
@@ -263,24 +310,37 @@ function App() {
     }}>Skip to content</a>
     <header className="topbar">
       <div className="topbar-inner">
-        <button className="brand" onClick={() => changePage('overview')} aria-label="Market Making Lab home" aria-current={page === 'overview' ? 'page' : undefined}><span className="brand-icon" aria-hidden="true" />Market Making Lab</button>
+        <a className="brand" href="#overview" onClick={event => {
+          if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
+          event.preventDefault()
+          changePage('overview')
+        }} aria-label="Market Making Lab home" aria-current={page === 'overview' ? 'page' : undefined}>
+          <span className="brand-icon" aria-hidden="true" />Market Making Lab
+        </a>
         <nav className="main-nav" aria-label="Main navigation">
-          <button onClick={() => changePage('workbench')} aria-current={page === 'workbench' ? 'page' : undefined}>Workbench</button>
-          <button onClick={() => changePage('research')} aria-current={page === 'research' ? 'page' : undefined}>Research</button>
-          <button onClick={() => changePage('market')} aria-current={page === 'market' ? 'page' : undefined}>Market</button>
-          <button onClick={() => changePage('stocks')} aria-current={page === 'stocks' ? 'page' : undefined}>Stock Replay</button>
-          <button onClick={() => changePage('library')} aria-current={page === 'library' ? 'page' : undefined}>Notebook</button>
+          {destinations.map(([destination, label, shortLabel, Icon]) => <a key={destination} href={'#' + destination}
+            onClick={event => {
+              if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
+              event.preventDefault()
+              changePage(destination)
+            }} aria-label={label} aria-current={page === destination ? 'page' : undefined}>
+            <Icon size={16} aria-hidden="true" /><span className="wide-label">{label}</span><span className="compact-label">{shortLabel}</span>
+          </a>)}
         </nav>
-        <button className="guide-button" onClick={() => changePage('guide')} aria-current={page === 'guide' ? 'page' : undefined}>Field guide</button>
+        <a className="guide-button" href="#guide" onClick={event => {
+          if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
+          event.preventDefault()
+          changePage('guide')
+        }} aria-current={page === 'guide' ? 'page' : undefined}><BookOpen size={16} aria-hidden="true" /><span>Field guide</span></a>
       </div>
     </header>
 
     <main id="main-content" className={page === 'overview' ? 'main-overview' : page === 'workbench' ? 'main-workbench' : undefined} tabIndex={-1}>
-      {page === 'overview' && <Overview demo={demo} animate={introMotion} replayBusy={busy || batchBusy}
+      {page === 'overview' && <Overview demo={demo} demoFailed={demoFailed} onRetry={() => setDemoFailed(false)} replayBusy={busy || batchBusy}
         onOpen={(scenario: Scenario, anchor) => openReplay(preset(scenario), anchor)}
         onResearch={() => changePage('research')} onMarket={() => changePage('market')} />}
       <RetainedPage active={page === 'research'}><ResearchPage setup={researchSetup} onReplay={openReplay}
-        onSetup={() => changePage('workbench')} replayBusy={busy || batchBusy} /></RetainedPage>
+        onSetup={() => { setShowSetup(true); changePage('workbench') }} replayBusy={busy || batchBusy} /></RetainedPage>
       <RetainedPage active={page === 'market'}><MarketStudio key={JSON.stringify(marketSource)}
         source={marketSource} onReplay={openReplay} replayBusy={busy || batchBusy}
         onSweep={market => { setResearchSetup(market); changePage('research') }} /></RetainedPage>
@@ -288,34 +348,25 @@ function App() {
       {page === 'workbench' && <>
         <header className="page-head workbench-head">
           <div>
+            <p className="workbench-context">Synthetic market simulator</p>
             <h1>Workbench</h1>
-            <p>{lessons[data?.scenario ?? setup.scenario].title}</p>
           </div>
-          <div className="page-actions">
-            <div className="action-group" role="group" aria-label="Experiment actions">
-              <button className="secondary" disabled={!data || busy} aria-pressed={blind} onClick={() => {
-                setBlind(!blind)
-                setPlaying(false)
-                setReveal(false)
-                setNotice('')
-              }}><TargetIcon size={15} /> {blind ? 'Show results' : 'Practice blind'}</button>
-              <button className="secondary" disabled={!data || blind || busy} onClick={openResearch}><Grid2X2 size={15} /> Sweep this setup</button>
-              <button className="secondary" disabled={!data || blind || busy} onClick={openMarket}><Compass size={15} /> Stress this setup</button>
-            </div>
-            <div className="action-group" role="group" aria-label="Replay actions">
-              <button className="secondary" disabled={!data || blind} onClick={save}><Bookmark size={15} /> Save replay</button>
-              <button className="secondary" disabled={!data || blind} onClick={() => {
-                if (data) setShare(recipeFor(completedSetup, data, selected?.fill.tick ?? tick))
-              }}><Link2 size={15} /> Share replay</button>
-              <button className="secondary" disabled={!data || blind} onClick={exportRun}><ArrowDownToLine size={15} /> Export JSON</button>
-            </div>
-            {data && !blind && <button className="secondary jump-to-replay" onClick={focusReplay}>Jump to replay <ArrowDown size={15} /></button>}
-          </div>
+          <WorkbenchActions available={Boolean(data && !blind && !busy && !batchBusy)} canPractice={Boolean(data && !busy)}
+            blind={blind} showSetup={showSetup} onSetup={() => setShowSetup(!showSetup)}
+            onPractice={() => {
+              setBlind(!blind)
+              setShowSetup(!blind)
+              setPlaying(false)
+              setReveal(false)
+              setNotice('')
+            }}
+            onSweep={openResearch} onStress={openMarket} onSave={save} onExport={exportRun}
+            onShare={() => { if (data) setShare(recipeFor(completedSetup, data, tick)) }} />
         </header>
         {notice && <p className="feedback" role="status">{notice}</p>}
         {error && <p className="feedback failure" role="alert">{error}</p>}
         <div className="workbench-grid">
-          <aside className="column workbench-setup">
+          <aside id="workbench-setup" className="column workbench-setup" data-open={showSetup || blind || !data}>
             <Controls setup={setup} onScenario={scenario => {
               setSetup(preset(scenario, Number.isNaN(setup.seed) ? 42 : setup.seed))
               setPrediction(null)
@@ -323,133 +374,106 @@ function App() {
             }} onChange={next => { setSetup(next); setReveal(false) }} onRun={() => void run()}
               onReset={() => { setSetup(preset(setup.scenario)); setPrediction(null); setReveal(false) }}
               busy={busy || batchBusy} dirty={dirty} />
-            <Lesson scenario={setup.scenario} data={data} prediction={prediction}
-              onPredict={next => { setPrediction(next); setReveal(false) }} reveal={reveal} />
+            <details className="scenario-notes" open={blind || reveal || undefined}>
+              <summary>Scenario notes</summary>
+              <Lesson scenario={setup.scenario} data={data} prediction={prediction}
+                onPredict={next => { setPrediction(next); setReveal(false) }} reveal={reveal} />
+            </details>
           </aside>
 
-          <div className="column results">
+          <div className="column results" aria-busy={busy}>
             {data && !blind ? <>
-              <section className="panel featured-panel replay" ref={replay} tabIndex={-1} aria-labelledby="session-heading">
-                <div className="panel-heading replay-heading">
-                  <div>
-                    <h2 id="session-heading">Session replay</h2>
-                    <p className="chart-meta">Seed {data.seed} / {time(maxTick, data.tickMs)}</p>
-                  </div>
-                  <div className="replay-heading-actions">
-                    {data.scenario === 'ADVERSE' && selected?.run === 'baseline' && <button className="secondary small"
-                      onClick={() => document.getElementById('fill-comparison-heading')?.focus()}>Compare selected fill <ArrowDown size={14} /></button>}
-                    <div className="segmented" role="group" aria-label="Chart metric">
-                      {modes.map(option => <button key={option.key} aria-pressed={option.key === mode} onClick={() => setMode(option.key)}>{option.label}</button>)}
-                    </div>
-                  </div>
+              <WorkbenchReplay data={data} tick={tick} mode={mode} onMode={setMode} selected={selected}
+                playing={playing} speed={speed} active={active} onActive={setActive} onSpeed={setSpeed} onSeek={seek}
+                onToggle={() => {
+                  if (!playing && tick === maxTick) setTick(0)
+                  setPlaying(!playing)
+                }}
+                onCompareFill={data.scenario === 'ADVERSE' && selected?.run === 'baseline' ? showFill : undefined}
+                panelRef={replay} />
+              {expected && <Verification key={data.manifest.tapeSha256 + data.manifest.variantSha256} actual={data.manifest} expected={expected} />}
+              <div className="evidence-workspace">
+                <div className="section-switch" role="group" aria-label="Replay evidence">
+                  {evidenceViews.map(view => <button type="button" key={view} aria-pressed={evidence === view}
+                    onClick={() => setEvidence(view)}>{view}</button>)}
+                  <button className="back-to-replay" type="button" onClick={focusReplay}>Replay <ArrowUp size={14} /></button>
                 </div>
-                <div className="replay-screen">
-                  <div className="chart-bar">
-                    <div className="legend">
-                      {mode === 'reference' ? <span className="baseline"><i /> Shared reference</span>
-                        : <><RunLabel run="baseline" /><RunLabel run="variant" /></>}
-                      {selected && <span className="chart-fill"><i /> Fill at {time(selected.fill.tick, data.tickMs)}</span>}
+                <RetainedPage active={evidence === 'Executions'}>
+                  <div className="column evidence-body-stack">
+                    {data.scenario === 'ADVERSE' && selected?.run === 'baseline' && <FillComparison
+                      data={data} fill={selected.fill} tick={tick} busy={busy || batchBusy} onSeek={seek}
+                      onRerun={halfSpread => run({
+                        ...completedSetup, b: { ...completedSetup.b, halfSpread },
+                      }, false, selected.fill.tick, true)} />}
+                    <Fills data={data} active={active} onActive={setActive} selected={selected}
+                      onSelect={selection => {
+                        focusFillOnSelect.current = data.scenario === 'ADVERSE' && selection.run === 'baseline'
+                        setSelected(selection)
+                        seek(selection.fill.tick)
+                        if (focusFillOnSelect.current) setMode('reference')
+                      }} onSeek={seek} />
+                  </div>
+                </RetainedPage>
+
+                <RetainedPage active={evidence === 'Diagnostics'}>
+                  <div className="column evidence-body-stack">
+                    <SessionDiagnostics key={JSON.stringify(completedSetup)} data={data} tick={tick} onSeek={seek} />
+                    <details className="panel accounting">
+                      <summary>P&L attribution</summary>
+                      <div className="table-scroll">
+                        <table>
+                          <thead><tr><th>Component</th><th><RunLabel run="baseline" /></th><th><RunLabel run="variant" /></th></tr></thead>
+                          <tbody>
+                            {([
+                              ['Execution edge', 'executionEdge'],
+                              ['Inventory revaluation', 'inventoryRevaluation'],
+                              ['Maker fees', 'fees'],
+                            ] as const).map(([label, key]) => <tr key={key}><td>{label}</td>
+                              <td>{format(data.baseline.metrics[key] * (key === 'fees' ? -1 : 1), 2, true)}</td>
+                              <td>{format(data.variant.metrics[key] * (key === 'fees' ? -1 : 1), 2, true)}</td>
+                            </tr>)}
+                          </tbody>
+                        </table>
+                      </div>
+                    </details>
+                    {!expected && <Verification actual={data.manifest} />}
+                  </div>
+                </RetainedPage>
+
+                <RetainedPage active={evidence === 'Investigation'}>
+                  <Investigation key={data.scenario + '-' + data.seed} data={data} busy={busy || batchBusy}
+                    onInspect={anchor => {
+                      setPlaying(false)
+                      placeReplay(data, anchor)
+                      focusReplay()
+                    }} onTry={openReplay} />
+                </RetainedPage>
+
+                <RetainedPage active={evidence === 'Across seeds'}>
+                  <section className="panel robustness">
+                    <div className="panel-heading"><h2>Across seeds</h2>
+                      <button className="secondary small" onClick={() => void runBatch()} disabled={batchBusy || busy}>
+                        {batchBusy ? 'Running?' : 'Compare 20 seeds'}
+                      </button>
                     </div>
-                    <span className="chart-reading" role="group" aria-label="Value at the replay cursor">
-                      {mode === 'reference' ? price(data.baseline.points[tick].reference)
-                        : <><span className="baseline"><span className="sr-only">Baseline </span>{format(data.baseline.points[tick][mode], mode === 'pnl' ? 1 : 0)}</span>
-                          <span className="variant"><span className="sr-only">Variant </span>{format(data.variant.points[tick][mode], mode === 'pnl' ? 1 : 0)}</span></>}
-                      {mode !== 'reference' && <span className="chart-unit">{mode === 'pnl' ? 'tick × unit' : 'units'}</span>}
-                    </span>
-                  </div>
-                  <Chart data={data} mode={mode} tick={tick} fill={selected?.fill} onSeek={seek} />
-                  <div className="player">
-                    <button className="play-btn" aria-label={playing ? 'Pause replay' : 'Play replay'} onClick={() => {
-                      if (playing) setPlaying(false)
-                      else { if (tick === maxTick) setTick(0); setPlaying(true) }
-                    }}>{playing ? <Pause size={17} /> : <Play size={17} />}</button>
-                    <button className="icon-btn step" title="Previous event" aria-label="Previous event" onClick={() => seek(tick - 1)} disabled={tick === 0}><ArrowLeft size={15} /></button>
-                    <button className="icon-btn step" title="Next event" aria-label="Next event" onClick={() => seek(tick + 1)} disabled={tick === maxTick}><ArrowRight size={15} /></button>
-                    <input aria-label="Replay timeline" aria-valuetext={time(tick, data.tickMs)} type="range" min={0} max={maxTick}
-                      value={tick} onChange={event => seek(Number(event.target.value))} />
-                    <output>{time(tick, data.tickMs)}</output>
-                    <label className="speed">
-                      <span className="sr-only">Replay speed</span>
-                      <select value={speed} onChange={event => setSpeed(Number(event.target.value))}>
-                        {[1, 2, 4, 8].map(option => <option key={option} value={option}>{option}×</option>)}
-                      </select>
-                    </label>
-                    <button className="icon-btn" title="Go to start" aria-label="Go to start" onClick={() => seek(0)}><RotateCcw size={15} /></button>
-                  </div>
-                </div>
-                <RegimeReplay data={data} tick={tick} onSeek={seek} />
-                <MetricsStrip data={data} />
-                <details>
-                  <summary>P&L attribution</summary>
-                  <div className="table-scroll attribution">
-                    <table>
-                      <thead><tr><th>Component</th><th><RunLabel run="baseline" /></th><th><RunLabel run="variant" /></th></tr></thead>
-                      <tbody>
-                        {([
-                          ['Execution edge', 'executionEdge'],
-                          ['Inventory revaluation', 'inventoryRevaluation'],
-                          ['Maker fees', 'fees'],
-                        ] as const).map(([label, key]) => <tr key={key}><td>{label}</td>
-                          <td>{format(data.baseline.metrics[key] * (key === 'fees' ? -1 : 1), 2, true)}</td>
-                          <td>{format(data.variant.metrics[key] * (key === 'fees' ? -1 : 1), 2, true)}</td>
-                        </tr>)}
-                      </tbody>
-                    </table>
-                  </div>
-                </details>
-              </section>
-
-              <Investigation key={data.scenario + '-' + data.seed} data={data} busy={busy || batchBusy}
-                onInspect={anchor => {
-                  setPlaying(false)
-                  placeReplay(data, anchor)
-                  focusReplay()
-                }} onTry={openReplay} />
-
-              <div className="inspect-grid">
-                <Depth data={data} tick={tick} active={active} onActive={setActive} />
-                <Fills data={data} active={active} onActive={setActive} selected={selected}
-                  onSelect={selection => {
-                    focusFillOnSelect.current = data.scenario === 'ADVERSE' && selection.run === 'baseline'
-                    setSelected(selection)
-                    seek(selection.fill.tick)
-                    if (data.scenario === 'ADVERSE' && selection.run === 'baseline') setMode('reference')
-                  }} onSeek={seek} />
+                    <p className="robustness-copy">Run the same two quote rules on 20 consecutive seeds, starting at {data.seed}.</p>
+                    {batch && <>
+                      <div className="batch-metrics">
+                        <div><span>Mean P&L difference</span><strong>{format(batch.meanDelta, 1, true)}</strong></div>
+                        <div><span>Median P&L difference</span><strong>{format(batch.medianDelta, 1, true)}</strong></div>
+                        <div><span>Variant wins</span><strong>{batch.variantWins} / {batch.seeds.length}</strong></div>
+                      </div>
+                      <details><summary>Inspect paired seed results</summary>
+                        <div className="table-scroll">
+                          <table><thead><tr><th>Seed</th><th>Baseline P&L</th><th>Variant P&L</th><th>Difference</th></tr></thead>
+                            <tbody>{batch.seeds.map(item => <tr key={item.seed}><td>{item.seed}</td><td>{format(item.baselinePnl, 1)}</td><td>{format(item.variantPnl, 1)}</td><td>{format(item.delta, 1, true)}</td></tr>)}</tbody>
+                          </table>
+                        </div>
+                      </details>
+                    </>}
+                  </section>
+                </RetainedPage>
               </div>
-
-              {data.scenario === 'ADVERSE' && selected?.run === 'baseline' && <FillComparison
-                data={data} fill={selected.fill} tick={tick} busy={busy || batchBusy} onSeek={seek}
-                onRerun={halfSpread => run({
-                  ...completedSetup, b: { ...completedSetup.b, halfSpread },
-                }, false, selected.fill.tick, true)} />}
-
-              <Suspense fallback={<LoadingView />}>
-                <SessionDiagnostics key={JSON.stringify(completedSetup)} data={data} tick={tick} onSeek={seek} />
-              </Suspense>
-              <Verification key={data.manifest.tapeSha256 + data.manifest.variantSha256} actual={data.manifest} expected={expected} />
-
-              <section className="panel robustness">
-                <div className="panel-heading"><h2>Across seeds</h2>
-                  <button className="secondary small" onClick={() => void runBatch()} disabled={batchBusy || busy}>
-                    {batchBusy ? 'Running…' : 'Compare 20 seeds'}
-                  </button>
-                </div>
-                <p className="robustness-copy">Run the same two quote rules on 20 consecutive seeds, starting at {data.seed}.</p>
-                {batch && <>
-                  <div className="batch-metrics">
-                    <div><span>Mean P&L difference</span><strong>{format(batch.meanDelta, 1, true)}</strong></div>
-                    <div><span>Median P&L difference</span><strong>{format(batch.medianDelta, 1, true)}</strong></div>
-                    <div><span>Variant wins</span><strong>{batch.variantWins} / {batch.seeds.length}</strong></div>
-                  </div>
-                  <details><summary>Inspect paired seed results</summary>
-                    <div className="table-scroll">
-                      <table><thead><tr><th>Seed</th><th>Baseline P&L</th><th>Variant P&L</th><th>Difference</th></tr></thead>
-                        <tbody>{batch.seeds.map(item => <tr key={item.seed}><td>{item.seed}</td><td>{format(item.baselinePnl, 1)}</td><td>{format(item.variantPnl, 1)}</td><td>{format(item.delta, 1, true)}</td></tr>)}</tbody>
-                      </table>
-                    </div>
-                  </details>
-                </>}
-              </section>
             </> : <section className="panel empty"><h2>{busy ? 'Loading the session' : blind ? 'Make a prediction, then run the comparison' : 'Run a comparison to open the replay'}</h2></section>}
           </div>
         </div>

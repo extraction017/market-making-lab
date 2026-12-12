@@ -1,62 +1,52 @@
-import { ArrowRight, Pause, Play, RotateCcw } from 'lucide-react'
+import { ArrowRight, Clock3, FlaskConical, Layers3, ListOrdered, Pause, Play, RotateCcw, TrendingDown, Waves } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
-import { format, lessons, price, time, type Comparison, type Scenario } from '../model'
+import { format, lessons, price, time, type Fill, type Scenario } from '../model'
 import { ReferencePreview } from './ReferencePreview'
 import './overview.css'
 
-const demoEvent = 8
 const fillPauseMs = 820
 const experiments = [
-  ['ADVERSE', 'A buyer trades just before the price rises.'],
-  ['QUEUE', 'A one-tick improvement changes who fills first.'],
-  ['INVENTORY', 'Repeated buys build a position as the price moves.'],
-  ['LATENCY', 'An old quote gets hit while its replacement is in flight.'],
+  ['ADVERSE', 'A buyer trades just before the price rises.', TrendingDown],
+  ['QUEUE', 'A one-tick improvement changes who fills first.', ListOrdered],
+  ['INVENTORY', 'Repeated buys build a position as the price falls.', Waves],
+  ['LATENCY', 'A resting quote trades while its replacement is in flight.', Clock3],
 ] as const
 
-function Story({ data, animate }: { data: Comparison | null; animate: boolean }) {
-  const [autoStart] = useState(() => animate && !matchMedia('(prefers-reduced-motion: reduce)').matches)
-  const [clock, setClock] = useState<number | null>(autoStart ? 0 : null)
+export interface ReplayExample {
+  seed: number
+  tickMs: number
+  markoutMs: number
+  references: number[]
+  fill: Fill
+  variantUnits: number
+}
+
+function Story({ data, failure, onRetry }: { data: ReplayExample | null; failure: boolean; onRetry: () => void }) {
+  const [clock, setClock] = useState<number | null>(null)
   const [playing, setPlaying] = useState(false)
   const clockRef = useRef(clock)
-  const story = useRef<HTMLElement>(null)
-  const interacted = useRef(false)
   const step = data?.tickMs ?? 250
+  const fill = data?.fill
+  const demoEvent = fill?.tick ?? 8
   const fillTime = demoEvent * step
   const endTime = fillTime + (data?.markoutMs ?? 2000) + fillPauseMs
-  const elapsed = clock ?? fillTime + fillPauseMs
+  const elapsed = clock ?? endTime
   const position = elapsed < fillTime ? elapsed / step : Math.max(demoEvent, (elapsed - fillPauseMs) / step)
   const tick = Math.floor(position)
-  const fill = data?.baseline.fills.find(item => item.tick === demoEvent)
   const last = (endTime - fillPauseMs) / step
   const ready = Boolean(fill)
-  const event = data?.baseline.points[demoEvent]
-  const variant = data?.variant.points[demoEvent]
-  const current = data?.baseline.points[tick]
+  const current = data?.references[tick]
   const filled = tick >= demoEvent
   const finished = tick >= last
   const atFill = tick === demoEvent
   const pulse = elapsed >= fillTime && elapsed < fillTime + fillPauseMs ? (elapsed - fillTime) / fillPauseMs : null
   const result = finished ? fill?.markout ?? null
-    : filled && fill && current ? (fill.side === 'BUY' ? 1 : -1) * (current.reference - fill.price) : null
+    : filled && fill && current !== undefined ? (fill.side === 'BUY' ? 1 : -1) * (current - fill.price) : null
 
   function moveTo(next: number) {
     clockRef.current = next
     setClock(next)
   }
-
-  useEffect(() => {
-    const element = story.current
-    if (!autoStart || !ready || !element || interacted.current) return
-    const observer = new IntersectionObserver(([entry]) => {
-      if (!entry.isIntersecting || interacted.current || document.hidden) return
-      interacted.current = true
-      if (matchMedia('(prefers-reduced-motion: reduce)').matches) moveTo(fillTime + fillPauseMs)
-      else setPlaying(true)
-      observer.disconnect()
-    }, { threshold: .35 })
-    observer.observe(element)
-    return () => observer.disconnect()
-  }, [autoStart, fillTime, ready])
 
   useEffect(() => {
     if (!playing) return
@@ -88,20 +78,21 @@ function Story({ data, animate }: { data: Comparison | null; animate: boolean })
   }, [endTime, fillTime, playing])
 
   function seek(next: number) {
-    interacted.current = true
     setPlaying(false)
     moveTo(next * step + (next >= demoEvent ? fillPauseMs : 0))
   }
 
   function toggle() {
-    interacted.current = true
     if (!playing && (finished || clockRef.current === null)) moveTo(0)
     setPlaying(!playing)
   }
 
-  return <section ref={story} className="story" aria-labelledby="story-heading">
+  return <section className="story" aria-labelledby="story-heading">
     <header className="story-header">
-      <h2 id="story-heading">Adverse selection</h2>
+      <div>
+        <p className="story-source">Synthetic tape{data && ' · Seed ' + data.seed}</p>
+        <h2 id="story-heading">Adverse selection</h2>
+      </div>
       <div className="story-switch" role="group" aria-label="Example time">
         <button type="button" disabled={!ready} aria-pressed={atFill} onClick={() => seek(demoEvent)}>At fill</button>
         <button type="button" disabled={!ready} aria-pressed={finished} onClick={() => seek(last)}>Two seconds later</button>
@@ -112,9 +103,11 @@ function Story({ data, animate }: { data: Comparison | null; animate: boolean })
         <span><i /> Market reference</span>
         <span><i /> Baseline fill price</span>
       </figcaption>
-      {data && fill ? <ReferencePreview points={data.baseline.points} position={position} pulse={pulse}
+      {data && fill ? <ReferencePreview references={data.references} position={position} pulse={pulse}
         tickMs={step} endTick={last} eventTick={demoEvent} fillPrice={fill.price} />
-        : <div className="story-await" role="status">Waiting for the example tape</div>}
+        : <div className="story-await" role="status">{failure
+          ? <div>Example tape unavailable <button className="story-play" type="button" onClick={onRetry} aria-label="Retry example"><RotateCcw size={15} /></button></div>
+          : 'Loading the example tape…'}</div>}
     </figure>
     <div className="story-transport">
       <button className="story-play" type="button" disabled={!ready}
@@ -131,66 +124,72 @@ function Story({ data, animate }: { data: Comparison | null; animate: boolean })
       <span className="story-clock">{time(tick, step)}</span>
     </div>
     <div className="story-result" aria-live={playing ? 'off' : 'polite'}>
-      <div className="story-number">
+      <div className="story-number" data-negative={result !== null && result < 0}>
         <strong>{format(result, 0, true)}</strong>
         <span>{finished ? 'ticks after 2 seconds' : atFill ? 'ticks at execution' : 'ticks vs. fill'}</span>
       </div>
       <div className="story-reading">
-        <p>{finished ? 'The reference rises above the sale price. The fill has a negative markout.'
-          : filled ? 'The buyer reaches the baseline ask. The variant’s ask is beyond the buyer’s limit.'
-            : 'Both market makers quote against the same reference.'}</p>
-        {current && <p className="story-instant">Reference {price(current.reference)}</p>}
+        <p>{!ready ? 'Two quotes face the same incoming order.'
+          : finished ? 'The reference rises above the sale price. The fill has a negative markout.'
+            : filled ? 'The buyer reaches the baseline ask. The variant’s ask is beyond the buyer’s limit.'
+              : 'Both market makers quote against the same reference.'}</p>
+        {current !== undefined && <p className="story-instant">Reference {price(current)}</p>}
       </div>
     </div>
-    {event && variant && <div className="story-order">
-      <span>Baseline <strong>{filled ? event.sweep.makerFilled + ' sold' : '—'}</strong></span>
-      <span>Variant <strong>{filled ? variant.sweep.makerFilled + ' sold' : '—'}</strong></span>
-      <span>Seed {data?.seed}</span>
+    {data && fill && <div className="story-order">
+      <span>Baseline <strong>{filled ? fill.size + ' sold' : '—'}</strong></span>
+      <span>Variant <strong>{filled ? data.variantUnits + ' sold' : '—'}</strong></span>
+      <span>Fill price <strong>{filled ? price(fill.price) : '—'}</strong></span>
     </div>}
   </section>
 }
 
-export function Overview({ animate, demo, replayBusy, onOpen, onResearch, onMarket }: {
-  animate: boolean
-  demo: Comparison | null
+export function Overview({ demo, demoFailed, onRetry, replayBusy, onOpen, onResearch, onMarket }: {
+  demo: ReplayExample | null
+  demoFailed: boolean
+  onRetry: () => void
   replayBusy: boolean
   onOpen: (scenario: Scenario, anchor?: number) => void
   onResearch: () => void
   onMarket: () => void
 }) {
   return <div className="overview">
-    <section className={animate ? 'intro intro-boot' : 'intro'} aria-labelledby="intro-heading">
+    <section className="intro" aria-labelledby="intro-heading">
       <div className="intro-inner">
         <div className="intro-text">
-          <h1 id="intro-heading"><span><b>Market</b></span> <span><b>Making Lab</b></span></h1>
-          <p>Run two market makers on the same tape. Compare their fills, then see what those trades are worth seconds later.</p>
-          <button className="overview-primary" disabled={replayBusy} onClick={() => onOpen('ADVERSE', demoEvent)}>
-            Inspect the example fill <ArrowRight size={19} />
-          </button>
+          <h1 id="intro-heading">What is a fill worth?</h1>
+          <p>Replay the same market with two quote rules. Follow an order from queue position to execution, then measure what happens to its edge.</p>
+          <div className="intro-actions">
+            <button className="overview-primary" disabled={replayBusy} onClick={() => onOpen('ADVERSE', demo?.fill.tick ?? 8)}>
+              Inspect the example fill <ArrowRight size={18} />
+            </button>
+            <button className="secondary" onClick={onResearch}>Open Research Lab</button>
+          </div>
         </div>
-        <Story data={demo} animate={animate} />
+        <Story data={demo} failure={demoFailed} onRetry={onRetry} />
       </div>
     </section>
     <div className="overview-index">
       <section className="overview-experiments" aria-labelledby="experiments-heading">
-        <h2 id="experiments-heading">Experiments</h2>
+        <h2 id="experiments-heading">Choose an experiment</h2>
         <ul className="experiment-list">
-          {experiments.map(([key, description]) => <li key={key}>
+          {experiments.map(([key, description, Icon]) => <li key={key}>
             <button disabled={replayBusy} onClick={() => onOpen(key)}>
+              <Icon size={20} aria-hidden="true" />
               <strong>{lessons[key].title}</strong>
               <span>{description}</span>
-              <ArrowRight size={19} aria-hidden="true" />
+              <ArrowRight className="experiment-arrow" size={17} aria-hidden="true" />
             </button>
           </li>)}
         </ul>
       </section>
       <section className="overview-tools" aria-label="Other lab tools">
         <article>
-          <h2><button onClick={onResearch}>Research Lab <ArrowRight size={19} aria-hidden="true" /></button></h2>
+          <h2><button onClick={onResearch}><FlaskConical size={18} aria-hidden="true" /> Research Lab <ArrowRight size={18} aria-hidden="true" /></button></h2>
           <p>Sweep quote parameters and test the best configuration on fresh seeds.</p>
         </article>
         <article>
-          <h2><button onClick={onMarket}>Market Studio <ArrowRight size={19} aria-hidden="true" /></button></h2>
+          <h2><button onClick={onMarket}><Layers3 size={18} aria-hidden="true" /> Market Studio <ArrowRight size={18} aria-hidden="true" /></button></h2>
           <p>Build a synthetic tape and test the same quote rules under controlled shocks.</p>
         </article>
       </section>

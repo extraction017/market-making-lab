@@ -29,6 +29,7 @@ export function MarketStudio({ source, onReplay, onSweep, replayBusy }: {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
+  const [reload, setReload] = useState(0)
   const upload = useRef<HTMLInputElement>(null)
   const pending = useRef<AbortController | null>(null)
   const currentSetup: Setup = { ...source, scenario: 'REGIME', seed, market: program ?? undefined }
@@ -39,6 +40,7 @@ export function MarketStudio({ source, onReplay, onSweep, replayBusy }: {
 
   useEffect(() => {
     const controller = new AbortController()
+    setError('')
     request<Preview>(marketUrl(source.seed, source.market), controller.signal).then(result => {
       if (!controller.signal.aborted) {
         setProgram(current => current ?? result.program)
@@ -51,7 +53,7 @@ export function MarketStudio({ source, onReplay, onSweep, replayBusy }: {
       controller.abort()
       pending.current?.abort()
     }
-  }, [source])
+  }, [source, reload])
 
   async function generate(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -142,7 +144,8 @@ export function MarketStudio({ source, onReplay, onSweep, replayBusy }: {
                 value={Number.isNaN(count) ? '' : count} onChange={event => setCount(event.target.valueAsNumber)} /></label>}
             </div>
             {program ? <PhaseEditor program={program} selected={phase} onSelect={setPhase} onChange={setProgram} />
-              : <p className="market-meta">Loading the default market program…</p>}
+              : error ? <button className="secondary" type="button" onClick={() => setReload(value => value + 1)}>Retry default program</button>
+                : <p className="market-meta" role="status">Loading the default market program…</p>}
           </fieldset>
           {program && <p className="market-meta" role="status">{format(Number.isNaN(steps) ? null : steps, 0)} events
             {' '}· {Number.isNaN(steps) ? '—' : format(steps / 4, 1) + ' s'} total duration</p>}

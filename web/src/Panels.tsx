@@ -113,19 +113,18 @@ export function MetricsStrip({ data }: { data: Comparison }) {
   const a = data.baseline.metrics
   const b = data.variant.metrics
   const metrics = [
-    { label: 'Session P&L', unit: 'tick × unit', a: format(a.pnl, 0, true), b: format(b.pnl, 0, true) },
-    { label: 'Filled volume', unit: 'units', a: format(a.volume, 0), b: format(b.volume, 0) },
-    { label: '2 s markout', unit: 'ticks / unit', a: format(a.markout, 1, true), b: format(b.markout, 1, true) },
-    { label: 'Peak inventory', unit: 'units', a: format(a.peakInventory, 0), b: format(b.peakInventory, 0) },
+    { label: 'Session P&L', unit: 'tick × unit', a: a.pnl, b: b.pnl, digits: 0, signed: true },
+    { label: 'Closeout P&L', unit: 'tick × unit', a: data.baseline.closeout.pnl, b: data.variant.closeout.pnl, digits: 0, signed: true },
+    { label: 'Filled volume', unit: 'units', a: a.volume, b: b.volume, digits: 0, signed: false },
+    { label: '2 s markout', unit: 'ticks / unit', a: a.markout, b: b.markout, digits: 1, signed: true },
   ]
   return <div className="metrics">
     {metrics.map(metric => <div className="metric" key={metric.label}>
-      <div className="metric-title">{metric.label}</div>
+      <div className="metric-title">{metric.label} <span className="metric-unit">{metric.unit}</span></div>
       <div className="metric-values">
-        <span className="baseline" title="Baseline"><i /><span className="sr-only">Baseline </span>{metric.a}</span>
-        <span className="variant" title="Variant"><i /><span className="sr-only">Variant </span>{metric.b}</span>
+        <span className="baseline" title="Baseline"><i /><span className="sr-only">Baseline </span>{format(metric.a, metric.digits, metric.signed)}</span>
+        <span className="variant" title="Variant"><i /><span className="sr-only">Variant </span>{format(metric.b, metric.digits, metric.signed)}</span>
       </div>
-      <div className="metric-unit">{metric.unit}</div>
     </div>)}
   </div>
 }
@@ -139,7 +138,7 @@ export function Depth({ data, tick, active, onActive }: {
   const point = data[active].points[tick]
   const levels = Math.max(1, ...point.asks.map(level => level.size), ...point.bids.map(level => level.size))
   return <section className="panel depth">
-    <div className="panel-heading"><h2>Order book</h2>
+    <div className="panel-heading"><div><h2>Order book</h2><p className="depth-caption">After matching</p></div>
       <label className="select-wrap compact">
         <select aria-label="Displayed order book" value={active} onChange={event => onActive(event.target.value as RunKey)}>
           <option value="baseline">Baseline</option><option value="variant">Variant</option>
@@ -167,6 +166,13 @@ export function Depth({ data, tick, active, onActive }: {
       <div><dt>Bid queue ahead</dt><dd>{point.quoteBid === null ? '—' : point.bidAhead}</dd></div>
       <div><dt>Ask queue ahead</dt><dd>{point.quoteAsk === null ? '—' : point.askAhead}</dd></div>
     </dl>
+    {point.flowSize > 0 && <div className="book-sweep">
+      <h3>Sweep at this event</h3>
+      <dl className="book-stats">
+        <div><dt>Strategy filled</dt><dd>{point.sweep.makerFilled} units</dd></div>
+        <div><dt>Unmatched</dt><dd>{point.trace.unmatched} units</dd></div>
+      </dl>
+    </div>}
   </section>
 }
 

@@ -6,11 +6,11 @@ Market Making Lab is a deterministic Java 21 order-book simulator with an intera
 
 ## Walk through one fill
 
-1. Watch the overview replay or switch between **At fill** and **Two seconds later**. The baseline sells four units at 100.02. The synthetic reference rises from 100.00 to 100.14, taking the maker's result from **+2** ticks at execution to a **−12** tick markout after two seconds.
-2. Click **Inspect the example fill** to open event 8 at 2.00 s with seed 42. Use **Compare selected fill** to see both quotes before matching, the orders ahead at the same price, and how much each strategy traded.
-3. Set **Variant half-spread (ticks)** to **2** and click **Rerun at event**. The two runs execute four units at the same event. Open **Session diagnostics** to follow the order IDs, markout horizons, accounting and displayed depth.
+1. Switch between **At fill** and **Two seconds later** on the overview or play the example from the start. The baseline sells four units at 100.02. The synthetic reference rises from 100.00 to 100.14, taking the maker's result from **+2** ticks at execution to a **−12** tick markout after two seconds.
+2. Click **Inspect the example fill** to open event 8 at 2.00 s with seed 42. The chart and order book share a cursor. Use **Compare selected fill** to see both quotes before matching, the orders ahead at the same price, and how much each strategy traded.
+3. Set **Variant half-spread (ticks)** to **2** and click **Rerun at event**. Both runs execute four units. Open **Diagnostics** to follow order IDs, markout horizons, accounting and displayed depth.
 
-Use **Practice blind** for a fresh prediction. The workbench also guides you through queue priority, inventory skew, quote latency and configurable market regimes.
+Use **More session actions → Practice blind** for a fresh prediction. With focus on the replay panel, press **Space** to play or pause and the arrow keys to step.
 
 ## Research the rule
 
@@ -35,12 +35,12 @@ bash scripts/experiment research --scenario=INVENTORY --aPositionLimit=20 --bPos
   --objective=MEAN_CLOSEOUT --minMeanVolume=70 --format=summary
 ```
 
-To reproduce the sweep in the browser, choose **Inventory risk** in the Workbench, set both position limits to 20 and set the variant's linear inventory skew to zero. Run the comparison and select **Sweep this setup**. Use **Inventory control risk** from 0 to 10 by 2 and **Half-spread** from 1 to 4 by 1. Select the mean closeout objective and enter 70 as the minimum volume. The closeout metrics show the effect of sweeping available final depth at a 1 bp taker fee, along with any units that remain open.
+To reproduce the sweep in the browser, choose **Research → Load inventory example → Run sweep**. The preset uses a 20-unit position limit on both runs and varies **Inventory control risk** from 0 to 10 by 2 and **Half-spread** from 1 to 4 by 1. The closeout metrics show the effect of sweeping available final depth at a 1 bp taker fee, along with any units that remain open.
 
 ## Replay a stock
 
 1. Select **Stock Replay → Offline → Open five-day demo**. Press **Play** at **1×** to advance one market second per wall-clock second. Select **0.5×**, **0.25×** or **0.01×** to slow down around a burst of trades. Step by event, jump by a time interval, or select a session. Turn off **Skip closed hours** to include overnight and weekend gaps in the clock.
-2. Select **Run paired comparison**, then **Next hypothetical fill**. Change a half-spread or quote latency and compare inventory, marked P&L and simulated fills at the same recorded events.
+2. Open **Paired comparison**, select **Run paired comparison**, then **Next hypothetical fill**. Change a half-spread or quote latency and compare inventory, marked P&L and simulated fills at the same recorded events.
 3. Use **Save offline copy** to keep a tape in this browser or **Export tape file** to create a portable `.mmtape` recording. In the production build on localhost or HTTPS, select **Enable offline app** while connected. After disconnecting, reopen `http://localhost:3000/#stocks` and select **Open saved tape**. Browser storage is tied to the exact origin. The synthetic demo is cached with the app.
 
 ### Free online history with Alpaca
@@ -64,6 +64,8 @@ npm --prefix web run build
 ```
 
 Open `http://localhost:3000`. Run the Java checks with `./scripts/test`. For frontend hot reload, leave the Java server running and use `npm --prefix web run dev`.
+
+After building the engine and frontend, run the browser checks with `npm --prefix web exec -- playwright install chromium` and `npm --prefix web run test:e2e`. Playwright starts its own local server and exercises replay, research, market authoring and offline-demo loading.
 
 The CLI uses the same experiment requests as the HTTP API. It supports JSON, CSV and text summaries.
 
@@ -99,3 +101,5 @@ The **Verify** workflow runs the free CLI over the commits in a pull request or 
 | `web/src/stockReplay/` | Timestamp clock, browser library and worker-based stock replay model |
 
 Each pair of runs shares the same seeded, immutable market inputs and uses independent books. The market model is synthetic and designed for controlled experiments. For event ordering, metric definitions, the model's limits and research sources, see [Simulation model](docs/model.md).
+
+The [interface research](docs/design.md) maps the replay and analysis workflows to product references.

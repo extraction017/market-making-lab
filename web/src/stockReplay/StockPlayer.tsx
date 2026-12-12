@@ -148,6 +148,7 @@ function EventTape({ tape, replay }: { tape: StockTape; replay: ReplayClock }) {
 
 export function StockPlayer({ tape, file, active }: { tape: StockTape; file: Blob; active: boolean }) {
   const replay = useReplayClock(tape, active)
+  const [view, setView] = useState<'events' | 'comparison'>('events')
   return <div className="column">
     <section className="panel featured-panel stock-player" aria-labelledby="stock-player-heading">
       <div className="panel-heading">
@@ -161,9 +162,17 @@ export function StockPlayer({ tape, file, active }: { tape: StockTape; file: Blo
         <Snapshot tape={tape} replay={replay} />
         <Playback tape={tape} replay={replay} />
         <StockChart tape={tape} cursor={replay.cursor} onSeek={replay.seek} />
-        <EventTape tape={tape} replay={replay} />
       </div>
     </section>
-    <StockBacktest tape={tape} file={file} cursor={replay.cursor} onChoose={replay.chooseEvent} />
+    <div className="stock-evidence">
+      <div className="section-switch" role="group" aria-label="Stock replay evidence">
+        <button type="button" aria-pressed={view === 'events'} onClick={() => setView('events')}>Event tape</button>
+        <button type="button" aria-pressed={view === 'comparison'} onClick={() => setView('comparison')}>Paired comparison</button>
+      </div>
+      <div hidden={view !== 'events'}><EventTape tape={tape} replay={replay} /></div>
+      <div hidden={view !== 'comparison'}>
+        <StockBacktest tape={tape} file={file} cursor={replay.cursor} onChoose={replay.chooseEvent} />
+      </div>
+    </div>
   </div>
 }

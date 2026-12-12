@@ -1,4 +1,4 @@
-import { setupParams, type Config, type Scenario, type Setup } from '../model'
+import { preset, setupParams, type Config, type Scenario, type Setup } from '../model'
 import { type MarketProgram } from '../market/program'
 
 export type Parameter = 'SPREAD' | 'LATENCY' | 'SKEW' | 'FEE' | 'SIZE' | 'POSITION_LIMIT' | 'REPRICE' | 'MAX_AGE' | 'ADAPTATION' | 'INVENTORY_RISK'
@@ -144,6 +144,19 @@ export function defaultPlan(): Plan {
   return { x: defaultAxis('SPREAD'), y: defaultAxis('LATENCY'), searchCount: 24, holdoutCount: 24, objective: 'MEAN_PNL', minMeanVolume: 0 }
 }
 
+export function inventoryStudy(): { setup: Setup; plan: Plan } {
+  const setup = preset('INVENTORY')
+  return {
+    setup: {
+      ...setup, a: { ...setup.a, policy: { ...setup.a.policy, positionLimit: 20 } },
+      b: { ...setup.b, skew: 0, policy: { ...setup.b.policy, positionLimit: 20 } },
+    },
+    plan: {
+      ...defaultPlan(), x: defaultAxis('INVENTORY_RISK'), y: { ...defaultAxis('SPREAD'), end: 4 },
+      objective: 'MEAN_CLOSEOUT', minMeanVolume: 70,
+    },
+  }
+}
 export function isCloseoutObjective(objective: Objective) {
   return objective === 'MEAN_CLOSEOUT' || objective === 'LOWER_TAIL_CLOSEOUT'
 }

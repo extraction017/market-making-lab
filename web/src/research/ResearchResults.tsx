@@ -146,14 +146,26 @@ export function ResearchResults({ result, onReplay, replayBusy, onExplain }: {
   replayBusy: boolean
   onExplain: (setup: Setup) => void
 }) {
+  const resultViews = ['Sensitivity', 'Risk frontier', 'Seed evidence', 'Method'] as const
+  const [view, setView] = useState<typeof resultViews[number]>('Sensitivity')
   const [cell, setCell] = useState(() => result.cells.find(item => item.x === result.selected.x && item.y === result.selected.y)!)
   const [metric, setMetric] = useState<Metric>(isCloseoutObjective(result.design.objective) ? 'closeoutPnl' : 'pnl')
   return <div className="column research-results">
     <Outcome result={result} onReplay={onReplay} replayBusy={replayBusy} />
-    <SensitivityGrid result={result} selected={cell} metric={metric} onCell={setCell} onMetric={setMetric} />
-    <RiskFrontier result={result} selected={cell} onSelect={setCell} onReplay={onReplay} replayBusy={replayBusy} />
-    <Evidence result={result} cell={cell} metric={metric} onReplay={onReplay} replayBusy={replayBusy} onExplain={onExplain} />
-    <section className="panel research-method">
+    <div className="research-details">
+      <div className="section-switch" role="group" aria-label="Sweep evidence">
+        {resultViews.map(item => <button key={item} type="button" aria-pressed={view === item} onClick={() => setView(item)}>{item}</button>)}
+      </div>
+      <div hidden={view !== 'Sensitivity'}>
+        <SensitivityGrid result={result} selected={cell} metric={metric} onCell={setCell} onMetric={setMetric} />
+      </div>
+      <div hidden={view !== 'Risk frontier'}>
+        <RiskFrontier result={result} selected={cell} onSelect={setCell} onReplay={onReplay} replayBusy={replayBusy} />
+      </div>
+      <div hidden={view !== 'Seed evidence'}>
+        <Evidence result={result} cell={cell} metric={metric} onReplay={onReplay} replayBusy={replayBusy} onExplain={onExplain} />
+      </div>
+      <section className="panel research-method" hidden={view !== 'Method'}>
       <div className="panel-heading"><h2>Method and provenance</h2>
         <button className="secondary small" onClick={() => download('market-making-research-' + result.design.firstSeed + '.json', JSON.stringify(result, null, 2))}>
           <ArrowDownToLine size={14} /> Export report
@@ -167,6 +179,7 @@ export function ResearchResults({ result, onReplay, replayBusy, onExplain }: {
         <div><dt>Markout sample</dt><dd>Each run weights eligible fills by size. The report averages differences across seeds where both runs had eligible fills.</dd></div>
         <div><dt>Closeout</dt><dd>The engine sweeps final visible background depth with a 1 bp taker fee. Residual units stay marked at the final reference and are reported separately.</dd></div>
       </dl>
-    </section>
+      </section>
+    </div>
   </div>
 }

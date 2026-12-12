@@ -172,6 +172,7 @@ export function StockReplayPage({ active }: { active: boolean }) {
   const [source, setSource] = useState<Source>('offline')
   const [provider, setProvider] = useState<ProviderStatus | null>(null)
   const [current, setCurrent] = useState<LoadedTape | null>(null)
+  const [showSources, setShowSources] = useState(false)
   const [saved, setSaved] = useState<SavedTape[]>([])
   const [available, setAvailable] = useState(true)
   const [busy, setBusy] = useState('')
@@ -212,7 +213,10 @@ export function StockReplayPage({ active }: { active: boolean }) {
       const file = await acquire(request.signal)
       if (!file) throw new Error('This recording is no longer available on this device.')
       const tape = await decodeFile(file)
-      if (!request.signal.aborted) setCurrent({ tape, file, serial: ++serial.current, savedId })
+      if (!request.signal.aborted) {
+        setCurrent({ tape, file, serial: ++serial.current, savedId })
+        setShowSources(false)
+      }
     } catch (failure) {
       if (!request.signal.aborted) setError((failure as Error).message)
     } finally {
@@ -272,10 +276,14 @@ export function StockReplayPage({ active }: { active: boolean }) {
         <h1>Stock Replay</h1>
         <p>Replay US market trades and quotes in their original order.</p>
       </div>
-      {provider?.connected && <span className="stock-source-chip">Alpaca configured</span>}
+      <div className="stock-inline">
+        {provider?.connected && <span className="stock-source-chip">Alpaca configured</span>}
+        {current && <button className="secondary stock-source-toggle" type="button" aria-expanded={showSources}
+          aria-controls="stock-sources" onClick={() => setShowSources(!showSources)}>Tape sources</button>}
+      </div>
     </header>
     <div className="stock-layout">
-      <aside className="column">
+      <aside id="stock-sources" className="column stock-sources" data-open={!current || showSources}>
         <SourceControls source={source} setSource={setSource} provider={provider} busy={Boolean(busy)}
           onDemo={() => void load('Opening the five-session demo…', signal => getTape('/api/stock-replay/demo', signal))}
           onHistory={query => void load('Downloading regular-session quotes and trades…', signal => getTape('/api/stock-replay/history?' + query, signal))}

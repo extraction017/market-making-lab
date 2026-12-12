@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react'
+import { useLayoutEffect, useRef, type PointerEvent } from 'react'
 import { format, type Comparison, type Fill, type Mode } from './model'
 
 const MARGIN = { left: 49, right: 16, top: 16, bottom: 30 }
@@ -13,10 +13,11 @@ interface Props {
 
 export function Chart({ data, mode, tick, fill, onSeek }: Props) {
   const canvas = useRef<HTMLCanvasElement>(null)
+  const drawCursor = useRef<((tick: number) => void) | null>(null)
   const last = data.baseline.points.length - 1
   const track = mode === 'reference' ? 'reference' : mode
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const element = canvas.current
     const ctx = element?.getContext('2d')
     if (!element || !ctx) return
@@ -35,6 +36,8 @@ export function Chart({ data, mode, tick, fill, onSeek }: Props) {
     const low = min - pad
     const high = max + pad
 
+    let activeTick = 0
+
     function draw(width: number, height: number) {
       if (!element || !ctx || width < 100 || height < 80) return
       const scale = Math.min(window.devicePixelRatio || 1, 2)
@@ -50,7 +53,7 @@ export function Chart({ data, mode, tick, fill, onSeek }: Props) {
       const y = (value: number) => MARGIN.top + (high - value) / (high - low) * plotHeight
       const bottom = height - MARGIN.bottom
 
-      ctx.font = '10px ui-monospace, monospace'
+      ctx.font = '11px ui-monospace, monospace'
       ctx.fillStyle = muted
       ctx.strokeStyle = grid
       ctx.lineWidth = 1
@@ -80,7 +83,10 @@ export function Chart({ data, mode, tick, fill, onSeek }: Props) {
         ctx.beginPath()
         values.forEach((value, index) => {
           if (index === 0) ctx.moveTo(x(index), y(value))
-          else ctx.lineTo(x(index), y(value))
+          else {
+            if (mode === 'reference') ctx.lineTo(x(index), y(values[index - 1]))
+            ctx.lineTo(x(index), y(value))
+          }
         })
         ctx.stroke()
         ctx.setLineDash([])
@@ -102,7 +108,7 @@ export function Chart({ data, mode, tick, fill, onSeek }: Props) {
         ctx.fill()
       }
 
-      const cursor = x(tick)
+      const cursor = x(activeTick)
       ctx.strokeStyle = cursorInk
       ctx.lineWidth = 1
       ctx.setLineDash([4, 4])
@@ -111,8 +117,8 @@ export function Chart({ data, mode, tick, fill, onSeek }: Props) {
       ctx.lineTo(cursor, bottom)
       ctx.stroke()
       ctx.setLineDash([])
-      const markers: [number, string][] = [[a[tick], baseline]]
-      if (mode !== 'reference') markers.push([b[tick], variant])
+      const markers: [number, string][] = [[a[activeTick], baseline]]
+      if (mode !== 'reference') markers.push([b[activeTick], variant])
       for (const [value, color] of markers) {
         ctx.fillStyle = color
         ctx.beginPath()
@@ -122,11 +128,22 @@ export function Chart({ data, mode, tick, fill, onSeek }: Props) {
     }
 
     const render = () => draw(element.clientWidth, element.clientHeight)
+    drawCursor.current = next => {
+      activeTick = next
+      render()
+    }
     const resize = new ResizeObserver(render)
     resize.observe(element)
-    render()
-    return () => resize.disconnect()
-  }, [data, fill, last, mode, tick, track])
+    return () => { resize.disconnect(); drawCursor.current = null }
+  }, [data, fill, last, mode, track])
+
+  useLayoutEffect(() => { drawCursor.current?.(tick) }, [data, fill, mode, tick])
+
+  function seekAt(event: PointerEvent<HTMLCanvasElement>) {
+    const rect = event.currentTarget.getBoundingClientRect()
+    const progress = (event.clientX - rect.left - MARGIN.left) / (rect.width - MARGIN.left - MARGIN.right)
+    onSeek(Math.round(Math.min(1, Math.max(0, progress)) * last))
+  }
 
   return <canvas
     className="plot"
@@ -134,9 +151,13 @@ export function Chart({ data, mode, tick, fill, onSeek }: Props) {
     role="img"
     aria-label={mode === 'reference' ? 'Market reference price over the session' : 'Baseline and variant compared over the session'}
     onPointerDown={(event) => {
-      const rect = event.currentTarget.getBoundingClientRect()
-      const progress = (event.clientX - rect.left - MARGIN.left) / (rect.width - MARGIN.left - MARGIN.right)
-      onSeek(Math.round(Math.min(1, Math.max(0, progress)) * last))
+      if (event.button !== 0 || event.pointerType === 'touch') return
+      event.currentTarget.setPointerCapture(event.pointerId)
+      seekAt(event)
     }}
+    onPointerMove={event => {
+      if (event.currentTarget.hasPointerCapture(event.pointerId) && event.pointerType !== 'touch') seekAt(event)
+    }}
+    onPointerUp={event => { if (event.pointerType === 'touch') seekAt(event) }}
   />
 }
