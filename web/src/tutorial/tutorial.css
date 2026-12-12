@@ -1,0 +1,118 @@
+.tutorial { max-width: 1140px; margin-inline: auto; }
+.tutorial-head { align-items: center; }
+.tutorial-layout {
+  display: grid;
+  grid-template-columns: minmax(210px, 255px) minmax(0, 1fr);
+  gap: 16px;
+  align-items: start;
+}
+.tutorial-nav ol { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.tutorial-nav button {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 9px;
+  width: 100%;
+  min-height: 46px;
+  padding: 7px 10px;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  background: var(--surface);
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 630;
+  text-align: left;
+}
+.tutorial-nav button:hover, .tutorial-nav button[aria-current] {
+  border-color: var(--accent);
+  background: var(--accent-wash);
+  color: var(--accent-strong);
+}
+.lesson-index {
+  display: grid;
+  place-items: center;
+  min-width: 24px;
+  height: 24px;
+  border-radius: 5px;
+  background: var(--wash);
+  color: var(--ink);
+  font: 12px var(--mono);
+}
+.tutorial-nav button[aria-current] .lesson-index { background: var(--accent-strong); color: var(--inverse); }
+.tutorial-sheet { min-width: 0; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); }
+.tutorial-lesson-head { display: grid; gap: 6px; padding: clamp(16px, 2.6vw, 29px); border-bottom: 1px solid var(--line); }
+.tutorial-lesson-head > p { color: var(--muted); font: 12px var(--mono); }
+.tutorial-sheet h2 { font-size: clamp(24px, 3.2vw, 38px); line-height: 1.09; letter-spacing: -.05em; }
+.tutorial-lesson-body { display: grid; gap: 13px; padding: clamp(16px, 2.6vw, 29px); }
+.tutorial-lesson-body > p, .tutorial-finished > p { max-width: 66ch; color: var(--muted); font-size: 15px; line-height: 1.6; }
+.tutorial-lesson-body strong { color: var(--ink); }
+.tutorial-lesson-body .queue-example { margin: 0; border: 1px solid var(--line); border-radius: 7px; background: var(--control); }
+.tutorial-prices {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  margin: 1px 0 0;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  background: var(--wash);
+}
+.tutorial-prices > div { padding: clamp(8px, 1.3vw, 14px); }
+.tutorial-prices > div + div { border-left: 1px solid var(--line); }
+.tutorial-prices dt, .tutorial-inputs label { color: var(--muted); font-size: 12px; }
+.tutorial-prices dd { margin: 6px 0 0; font: clamp(15px, 2vw, 20px) var(--mono); }
+.tutorial-exercise {
+  display: grid;
+  gap: 10px;
+  padding: clamp(11px, 1.8vw, 17px);
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  background: var(--control);
+}
+.tutorial-exercise h3, .tutorial-lab h3 { font-size: 15px; font-weight: 670; }
+.tutorial-choices { display: flex; flex-wrap: wrap; align-items: center; gap: 7px; }
+.tutorial-choices button[aria-pressed=true] {
+  border-color: var(--accent);
+  background: var(--accent-wash);
+  color: var(--accent-strong);
+}
+.tutorial-answer, .tutorial-lab p { color: var(--muted); font-size: 13px; line-height: 1.55; }
+.tutorial-inputs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.tutorial-inputs label { display: grid; gap: 4px; min-width: 0; }
+.tutorial-formula { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 18px; font: 13px var(--mono); }
+.tutorial-formula strong { color: var(--accent-strong); font-size: 17px; }
+.tutorial-lab {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px 14px;
+  padding: 12px;
+  border-left: 3px solid var(--accent);
+  background: var(--accent-wash);
+}
+.tutorial-lab > div { flex: 1 1 230px; }
+.tutorial-lab h3 { display: flex; align-items: center; gap: 7px; margin-bottom: 4px; }
+.tutorial-lab button { white-space: normal; text-align: left; }
+.tutorial-navigation {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 12px clamp(16px, 2.6vw, 29px);
+  border-top: 1px solid var(--line);
+}
+.tutorial-navigation .primary { margin-left: auto; }
+.tutorial-finished { display: grid; align-content: start; gap: 13px; padding: clamp(18px, 3vw, 34px); }
+.tutorial-finished > svg { color: var(--accent); }
+
+@media (max-width: 650px) {
+  .tutorial-layout { grid-template-columns: minmax(0, 1fr); gap: 10px; }
+  .tutorial-nav ol { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 5px; }
+  .tutorial-nav button { height: 100%; padding-inline: 6px; font-size: 12px; }
+}
+@media (max-width: 380px) {
+  .tutorial-nav button { grid-template-columns: auto minmax(0, 1fr); gap: 5px; }
+  .tutorial-nav svg { display: none; }
+}
+@media (pointer: coarse) {
+  .tutorial button, .tutorial select { min-height: 44px; }
+}
