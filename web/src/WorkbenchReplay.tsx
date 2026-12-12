@@ -92,7 +92,7 @@ export function WorkbenchReplay({ data, tick, mode, onMode, active, onActive, se
               {[0.5, 1, 2, 4, 8].map(option => <option key={option} value={option}>{option}×</option>)}
             </select>
           </label>
-          <button className="icon-btn" title="Go to start" aria-label="Go to start" onClick={() => onSeek(0)}><RotateCcw size={15} /></button>
+          <button className="icon-btn reset-replay" title="Go to start" aria-label="Go to start" onClick={() => onSeek(0)}><RotateCcw size={15} /></button>
         </div>
       </div>
       <Depth data={data} tick={tick} active={active} onActive={onActive} />

@@ -20,6 +20,11 @@ test('example opens synchronized replay and round-trips through a share link', a
   await replay.focus()
   await page.keyboard.press('ArrowRight')
   await expect(replay.getByLabel('Replay timeline')).toHaveValue('9')
+  await page.setViewportSize({ width: 390, height: 844 })
+  await replay.getByRole('button', { name: 'Previous event' }).click()
+  await expect(replay.getByLabel('Replay timeline')).toHaveValue('8')
+  await replay.getByRole('button', { name: 'Next event' }).click()
+  await expect(replay.getByLabel('Replay timeline')).toHaveValue('9')
 
   await page.getByRole('button', { name: 'Save replay' }).click()
   await expect(page.getByText('Replay saved to the notebook.', { exact: true })).toBeVisible()

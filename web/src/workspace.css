@@ -187,6 +187,10 @@ kbd { border: 1px solid var(--line); border-radius: 4px; padding: 1px 4px; backg
   .keyboard-hint { display: none; }
   .section-switch > .back-to-replay { display: none; }
 }
+@media (max-width: 450px) {
+  .replay .player .step { display: inline-flex; }
+  .replay .player .reset-replay { display: none; }
+}
 @media (pointer: coarse) {
   .main-nav a, .guide-button, .workbench-actions .secondary, .section-switch > button { min-height: 44px; }
 }
