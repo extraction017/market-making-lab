@@ -10,11 +10,11 @@ import java.util.Set;
 public final class ExperimentCli {
     private static final Set<String> COMMON = Set.of("scenario", "seed", "market");
     private static final Set<String> QUOTE = Set.of("Spread", "Latency", "Skew", "Fee", "Size",
-            "PositionLimit", "Reprice", "MaxAge", "Adaptation");
+            "PositionLimit", "Reprice", "MaxAge", "Adaptation", "InventoryRisk");
     private static final Map<String, Set<String>> COMMANDS = Map.of(
             "compare", Set.of("expect-tape", "expect-baseline", "expect-variant"),
             "batch", Set.of("count"),
-            "research", Set.of("searchCount", "holdoutCount", "objective", "x", "xStart", "xEnd", "xStep",
+            "research", Set.of("searchCount", "holdoutCount", "objective", "minMeanVolume", "x", "xStart", "xEnd", "xStep",
                     "y", "yStart", "yEnd", "yStep"),
             "market", Set.of(),
             "stress", Set.of("count"),
@@ -112,6 +112,13 @@ public final class ExperimentCli {
                 var interval = research.holdout().meanPnlInterval();
                 output.printf(Locale.ROOT, "%d search cells · winner (%d, %d) · holdout %.2f [%.2f, %.2f]%n",
                         research.cells().size(), research.selected().x(), research.selected().y(), mean, interval.low(), interval.high());
+                var closeout = research.holdout().meanCloseoutInterval();
+                output.printf(Locale.ROOT, "Holdout after visible closeout · paired P&L %+.2f [%.2f, %.2f] · residual units %+.2f%n",
+                        research.holdout().summary().closeoutPnl().mean(), closeout.low(), closeout.high(),
+                        research.holdout().summary().residualUnits().mean());
+                if (research.design().minMeanVolume() > 0) output.printf(Locale.ROOT,
+                        "Mean variant volume · search %.2f (minimum %d) · holdout %.2f%n", research.selected().meanVolume(),
+                        research.design().minMeanVolume(), research.holdout().meanVolume());
             }
             case MarketPreview.Preview preview -> output.printf(Locale.ROOT, "Seed %d · %d phases · %d events%n",
                     preview.seed(), preview.segments().size(), preview.frames().size());
@@ -151,6 +158,9 @@ public final class ExperimentCli {
                 Research: --x=SPREAD --xStart=1 --xEnd=8 --xStep=1 --searchCount=24 --holdoutCount=24
                 Events:   --trigger=INFORMED_ORDER --threshold=8 --lookback=4 --horizon=8
 
-                Quote settings use an a or b prefix, for example --aSpread=2 --bLatency=750.""");
+                Quote settings use an a or b prefix, for example --aSpread=2 --bLatency=750.
+                Inventory control: --bInventoryRisk=5 (0 disables it).
+                Closeout objectives: --objective=MEAN_CLOSEOUT or --objective=LOWER_TAIL_CLOSEOUT.
+                Search participation: --minMeanVolume=40.""");
     }
 }

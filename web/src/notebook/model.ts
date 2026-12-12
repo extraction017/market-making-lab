@@ -37,9 +37,11 @@ function parsePolicy(input: unknown): QuotePolicy | null {
   if (!isRecord(input)) return null
   const { orderSize, positionLimit, repriceTicks, maxQuoteAgeMs } = input
   const adaptiveMode = input.adaptiveMode ?? 0
+  const inventoryRisk = input.inventoryRisk ?? 0
   if (!integer(orderSize, 1, 25) || !integer(positionLimit, 0, 200) ||
-      !integer(repriceTicks, 1, 10) || !integer(maxQuoteAgeMs, 0, 5000) || !integer(adaptiveMode, 0, 3)) return null
-  return { orderSize, positionLimit, repriceTicks, maxQuoteAgeMs, adaptiveMode }
+      !integer(repriceTicks, 1, 10) || !integer(maxQuoteAgeMs, 0, 5000) || !integer(adaptiveMode, 0, 3) ||
+      !integer(inventoryRisk, 0, 10)) return null
+  return { orderSize, positionLimit, repriceTicks, maxQuoteAgeMs, adaptiveMode, ...(inventoryRisk ? { inventoryRisk } : {}) }
 }
 
 function parseConfig(input: unknown): Config | null {

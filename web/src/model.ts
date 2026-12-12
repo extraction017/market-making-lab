@@ -19,10 +19,15 @@ export interface QuotePolicy {
   repriceTicks: number
   maxQuoteAgeMs: number
   adaptiveMode: number
+  inventoryRisk?: number
 }
 
 export const defaultPolicy: QuotePolicy = { orderSize: 4, positionLimit: 0, repriceTicks: 1, maxQuoteAgeMs: 0, adaptiveMode: 0 }
 export const signalNames = ['Fixed quote', 'Volatility widening', 'Flow tilt', 'Widening and tilt']
+
+export function positionCap(policy: QuotePolicy) {
+  return policy.positionLimit || ((policy.inventoryRisk ?? 0) > 0 ? 20 : 0)
+}
 
 export const halfSpreadSetting = { key: 'halfSpread', label: 'Half-spread', unit: 'ticks', min: 1, max: 12, step: 1 } as const
 
@@ -66,10 +71,16 @@ export interface Decision {
   tick: number
   dueTick: number
   inventory: number
-  bid: number
-  ask: number
+  bid: number | null
+  ask: number | null
   size: number
   signal: SignalReading
+  control?: {
+    remainingMs: number
+    positionLimit: number
+    bidDistance: number | null
+    askDistance: number | null
+  }
 }
 
 export interface SignalReading {
@@ -147,6 +158,7 @@ export interface Run {
   metrics: Metrics
   diagnostics: DiagnosticsReport
   terminal: TerminalBook
+  closeout: { pnl: number; executionEdge: number; fees: number; closedUnits: number; residualUnits: number; takerBps: number }
 }
 
 export interface TerminalBook {
@@ -347,6 +359,7 @@ export function setupParams(setup: Setup): URLSearchParams {
     params.set(prefix + 'Reprice', String(config.policy.repriceTicks))
     params.set(prefix + 'MaxAge', String(config.policy.maxQuoteAgeMs))
     params.set(prefix + 'Adaptation', String(config.policy.adaptiveMode))
+    if (config.policy.inventoryRisk) params.set(prefix + 'InventoryRisk', String(config.policy.inventoryRisk))
   }
   return params
 }

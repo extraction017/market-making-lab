@@ -61,9 +61,9 @@ final class MarketStress {
             for (int i = 0; i < design.count(); i++) {
                 long seed = design.firstSeed() + i;
                 var tape = market.generate(seed);
-                var baseline = Observation.from(seed, Simulator.summarize(tape, design.baseline()));
+                var baseline = Observation.from(seed, Simulator.evaluate(tape, design.baseline()));
                 var variant = design.baseline().equals(design.variant()) ? baseline
-                        : Observation.from(seed, Simulator.summarize(tape, design.variant()));
+                        : Observation.from(seed, Simulator.evaluate(tape, design.variant()));
                 baselines.add(baseline);
                 variants.add(variant);
                 deltas[i] = variant.pnl() - baseline.pnl();

@@ -2,13 +2,14 @@ import { setupParams, type Config, type Scenario, type Setup } from '../model'
 import { type MarketProgram } from '../market/program'
 import { type Distribution, type Observation, type Parameter } from './model'
 
-export type AttributionMetric = 'PNL' | 'DRAWDOWN' | 'VOLUME' | 'PEAK_INVENTORY'
+export type AttributionMetric = 'PNL' | 'DRAWDOWN' | 'VOLUME' | 'PEAK_INVENTORY' | 'CLOSEOUT_PNL'
 
 export const attributionMetrics = {
   PNL: { key: 'pnl', label: 'P&L', unit: 'tick × unit' },
   DRAWDOWN: { key: 'drawdown', label: 'Drawdown', unit: 'tick × unit' },
   VOLUME: { key: 'volume', label: 'Filled volume', unit: 'units' },
   PEAK_INVENTORY: { key: 'peakInventory', label: 'Peak inventory', unit: 'units' },
+  CLOSEOUT_PNL: { key: 'closeoutPnl', label: 'Closeout P&L', unit: 'tick × unit' },
 } as const
 
 interface Change {
@@ -58,6 +59,7 @@ export function configValues(config: Config): Record<Parameter, number> {
     SIZE: config.policy.orderSize, POSITION_LIMIT: config.policy.positionLimit,
     REPRICE: config.policy.repriceTicks, MAX_AGE: config.policy.maxQuoteAgeMs,
     ADAPTATION: config.policy.adaptiveMode,
+    INVENTORY_RISK: config.policy.inventoryRisk ?? 0,
   }
 }
 

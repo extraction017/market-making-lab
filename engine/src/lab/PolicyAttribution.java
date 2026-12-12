@@ -17,7 +17,7 @@ final class PolicyAttribution {
 
     enum Metric {
         PNL(Observation::pnl), DRAWDOWN(Observation::drawdown),
-        VOLUME(Observation::volume), PEAK_INVENTORY(Observation::peakInventory);
+        VOLUME(Observation::volume), PEAK_INVENTORY(Observation::peakInventory), CLOSEOUT_PNL(Observation::closeoutPnl);
 
         final ToDoubleFunction<Observation> value;
 
@@ -61,7 +61,7 @@ final class PolicyAttribution {
             Config config = coalitionConfig(design.baseline(), mask, changes);
             List<Observation> observations = IntStream.range(0, design.count())
                     .mapToObj(index -> Observation.from(design.firstSeed() + index,
-                            Simulator.summarize(tapes.get(index), config))).toList();
+                            Simulator.evaluate(tapes.get(index), config))).toList();
             coalitions.add(new Coalition(mask, config, observations));
         }
         return summarize(design, changes, List.copyOf(coalitions));

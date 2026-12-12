@@ -48,6 +48,7 @@ public final class Server {
                 }
                 switch (path) {
                     case "/api/health" -> json(exchange, 200, new Message("ok"));
+                    case "/api/replay-example" -> json(exchange, 200, ReplayExample.load());
                     case "/api/compare", "/api/batch", "/api/research", "/api/attribution",
                          "/api/event-study", "/api/market", "/api/stress" ->
                             json(exchange, 200, SimulationRequests.evaluate(path.substring(5), query(exchange.getRequestURI().getRawQuery())));
@@ -59,6 +60,8 @@ public final class Server {
                         }
                     }
                 }
+            } catch (Research.NoEligibleCell ex) {
+                json(exchange, 422, new Message(ex.getMessage()));
             } catch (IllegalArgumentException ex) {
                 json(exchange, 400, new Message("Invalid simulation settings"));
             }

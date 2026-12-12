@@ -33,7 +33,8 @@ function calculate(run: Run, radius: number | null, bps: number) {
     gross += edge
     fees += fee
   }
-  return { size, left, side: sell ? 'Sell' : 'Buy', limit, executions, fees, gross, adjusted: metrics.pnl + gross - fees }
+  const adjusted = radius === null && bps === run.closeout.takerBps ? run.closeout.pnl : metrics.pnl + gross - fees
+  return { size, left, side: sell ? 'Sell' : 'Buy', limit, executions, fees, gross, adjusted }
 }
 
 function CloseoutRun({ data, run, radius, fees }: { data: Comparison; run: RunKey; radius: number | null; fees: number }) {
@@ -67,11 +68,11 @@ function CloseoutRun({ data, run, radius, fees }: { data: Comparison; run: RunKe
 }
 
 export function Closeout({ data }: { data: Comparison }) {
-  const [radius, setRadius] = useState<number | null>(10)
-  const [fees, setFees] = useState(0)
+  const [radius, setRadius] = useState<number | null>(null)
+  const [fees, setFees] = useState(data.baseline.closeout.takerBps)
   return <section className="trace-step closeout">
     <h3><Scale size={17} /> Terminal closeout estimate</h3>
-    <p>See what a hypothetical immediate unwind would do to marked P&L. The estimate walks the final background book in price order and marks any remaining position at the last reference.</p>
+    <p>Research uses all visible background depth and a {data.baseline.closeout.takerBps} bp taker fee. Any residual position stays marked at the final reference.</p>
     <div className="diagnostic-options">
       <label>Closeout limit distance <select value={radius ?? 'all'} onChange={event => setRadius(event.target.value === 'all' ? null : Number(event.target.value))}>
         {[2, 5, 10, 20].map(ticks => <option key={ticks} value={ticks}>{ticks} ticks</option>)}

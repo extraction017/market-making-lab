@@ -1,7 +1,7 @@
-import { ArrowRight } from 'lucide-react'
+import { ArrowRight, FlaskConical } from 'lucide-react'
 import { useId, type FormEvent } from 'react'
 import { RunLabel } from '../Panels'
-import { format, lessons, signalNames, type Setup } from '../model'
+import { format, lessons, positionCap, signalNames, type Setup } from '../model'
 import { axisCount, defaultAxis, objectives, parameters, type Axis, type Objective, type Parameter, type Plan } from './model'
 
 function AxisEditor({ label, axis, onChange }: { label: string; axis: Axis; onChange: (axis: Axis) => void }) {
@@ -35,7 +35,7 @@ function SeedRange({ label, start, count }: { label: string; start: number; coun
   </div>
 }
 
-export function ExperimentDesign({ setup, plan, onChange, onRun, busy, onSetup, onCancel }: {
+export function ExperimentDesign({ setup, plan, onChange, onRun, busy, onSetup, onCancel, onExample, onRestore }: {
   setup: Setup
   plan: Plan
   onChange: (plan: Plan) => void
@@ -43,6 +43,8 @@ export function ExperimentDesign({ setup, plan, onChange, onRun, busy, onSetup, 
   onCancel: () => void
   busy: boolean
   onSetup: () => void
+  onExample: () => void
+  onRestore?: () => void
 }) {
   const columns = axisCount(plan.x)
   const rows = axisCount(plan.y)
@@ -80,12 +82,17 @@ export function ExperimentDesign({ setup, plan, onChange, onRun, busy, onSetup, 
             const policy = setup[key].policy
             return <div key={key}>
               <dt>{key === 'a' ? 'Baseline' : 'Variant'}</dt>
-              <dd>{policy.orderSize} units · {policy.positionLimit || 'no'} cap · {policy.repriceTicks} tick refresh
+              <dd>{policy.orderSize} units · {positionCap(policy) || 'no'} cap · {policy.repriceTicks} tick refresh
                 {' '}· {policy.maxQuoteAgeMs ? policy.maxQuoteAgeMs + ' ms age limit' : 'no age limit'}
+                {policy.inventoryRisk ? ' · Inventory control ' + policy.inventoryRisk : ''}
                 {' '}· {signalNames[policy.adaptiveMode]}</dd>
             </div>
           })}</dl>
         </details>
+        <div className="research-source-actions">
+          {onRestore ? <button className="secondary small" type="button" disabled={busy} onClick={onRestore}>Use Workbench setup</button>
+            : <button className="secondary small" type="button" disabled={busy} onClick={onExample}><FlaskConical size={14} /> Load inventory example</button>}
+        </div>
       </div>
       <fieldset disabled={busy} className="axis-grid">
         <legend className="sr-only">Parameter grid</legend>
@@ -104,6 +111,11 @@ export function ExperimentDesign({ setup, plan, onChange, onRun, busy, onSetup, 
           <select id={id} value={plan.objective} onChange={event => onChange({ ...plan, objective: event.target.value as Objective })}>
             {Object.entries(objectives).map(([key, objective]) => <option key={key} value={key}>{objective}</option>)}
           </select>
+        </label>
+        <label className="objective-field">
+          <span>Minimum mean filled volume on search seeds (units)</span>
+          <input type="number" min={0} max={12000} required value={Number.isNaN(plan.minMeanVolume) ? '' : plan.minMeanVolume}
+            onChange={event => onChange({ ...plan, minMeanVolume: event.target.valueAsNumber })} />
         </label>
       </fieldset>
       <dl className="research-seeds">

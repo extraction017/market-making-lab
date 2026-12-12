@@ -16,6 +16,25 @@ The configuration specifies a base half-spread, latency, inventory skew, maker f
 
 The adaptive rule sees the eight previously completed events. Each event publishes its incoming quantity and direction after matching, including any discarded remainder. Flow tilt rounds three times the signed-volume fraction to the nearest tick and moves the center by that many ticks. Volatility widening rounds the recent mean absolute reference move and adds up to five ticks to the half-spread. Both decisions also use the current reference and starting inventory. Order lifecycle and quote signals show the inputs, scheduled arrival and final quote handling.
 
+### Finite-horizon inventory control
+
+The optional controller uses the inventory-constrained model of Guéant, Lehalle and Fernandez-Tapia. It assumes a driftless Brownian reference and symmetric fill intensity `A exp(-k δ)` for a unit-size execution at quote distance `δ` ticks. The position grid covers every integer unit from `-Q` to `Q`. The control uses the configured position limit, or 20 units when the field is zero. Risk level zero selects the original heuristic. [Guéant, Lehalle and Fernandez-Tapia, 2013](https://arxiv.org/abs/1105.3115)
+
+For risk level `r`, the model uses `γ = 0.01 r`, price variance `σ² = 4` ticks²/s and `A = 2` per second per side. The configured base half-spread `h` sets `k = γ / expm1(γ h)`. The terminal penalty is quadratic in inventory and uses `c = 0.25 r / Q`. These constants define a synthetic model prior.
+
+```text
+v_q(0) = exp(-k c q²)
+d v_q / d τ = -α q² v_q + η (v_(q-1) + v_(q+1))
+α = k γ σ² / 2
+η = A exp(-(γ + k) h)
+δ_bid = h + (log v_q - log v_(q+1)) / k
+δ_ask = h + (log v_q - log v_(q-1)) / k
+```
+
+Here `τ` is the time between the scheduled quote arrival and the final event, floored at zero. The tridiagonal system omits neighbors beyond the cap. The engine advances it in remaining time using four backward Euler substeps per event and a log-space tridiagonal solve. A bounded cache reuses the table across seeds with the same model parameters and session length. The table uses the known session length and no future tape observations.
+
+The decision uses current inventory and the modeled distances. It then applies any configured signal adjustments and linear skew, rounds distances outward and enforces a one-tick minimum from the adjusted center. The side that would increase exposure at the cap is suppressed. On arrival, the live orders are resized against current capacity. Actual fills use the configured size and may be partial, with queue competition, fees and latency applied by the matching engine. The theoretical unit-fill intensity and volatility are independent of that execution process. The model's terminal penalty influences quotes and is excluded from realized accounting.
+
 ## Accounting
 
 The engine uses signed inventory and integer price ticks. A buy increases inventory and reduces cash. A sell does the reverse. Maker fees reduce cash on both sides. Cash is held in ten-thousandths of one tick to preserve basis-point fee precision.
@@ -32,7 +51,7 @@ Per-fill markout is the maker-side signed difference between the reference two s
 
 The markout curve repeats the calculation at several horizons. It reports eligible and excluded volume per horizon. Its percentiles use integer executed units as weights. Drawdown starts from zero P&L and records the largest decline from a previous peak.
 
-The closeout estimate sweeps the final displayed background book in liquidation direction, optionally bounded by a limit relative to the final reference. It accounts for execution relative to that reference and a configurable taker fee. Residual inventory keeps the final mark. The estimate is separate from simulated maker fills and allows comparison of mark-to-reference results with available depth.
+The closeout estimate sweeps the final displayed background book in liquidation direction. Research sweeps all available prices and charges a 1 bp taker fee. The Workbench also supports a price limit and alternate fees. The engine excludes the strategy's own liquidity and adds the execution edge relative to the final reference, minus taker fees, to marked P&L. Residual inventory keeps the final mark. Reports expose those units so limited depth is visible alongside the adjusted P&L.
 
 ## Experiment assumptions
 
@@ -42,11 +61,11 @@ The closeout estimate sweeps the final displayed background book in liquidation 
 - **Quote latency.** A lagged strategy uses the same policy with delayed quote delivery. The tape is identical across the two runs within this experiment.
 - **Market regimes.** The tape contains one to six phases. Each starts with a background refresh, then uses its own refresh interval, even as the reference changes. The reference adds a scheduled move every fourth event within the phase and a uniform integer shock on every step after the first. Ordinary order directions, size, limit distance and depth each use independent deterministic streams. A configured fraction of flow can align with nonzero phase drift and receive the informed tag. Stress cases transform one input family and keep the seed streams aligned.
 
-The market generator deliberately exposes the mechanism of each lesson. Its reference and aggressive flow are exogenous, background liquidity is stylized, and the simulator carries terminal inventory at the last reference. There is no calibration to exchange data, endogenous reference-price impact, routing, hidden orders or liquidation cost. The paired seed report describes this simulator only.
+The market generator deliberately exposes the mechanism of each lesson. Its reference and aggressive flow are exogenous, background liquidity is stylized, and session accounting carries terminal inventory at the last reference. The closeout estimate applies a hypothetical sweep to that accounting. The synthetic model uses preset parameters, a single displayed book and an exogenous reference. The paired seed report describes outcomes under those assumptions.
 
 ## Research methods
 
-- **Paired sweep.** Each seed creates one immutable tape for every search candidate and its baseline. The objective selects a candidate before evaluating it on disjoint holdout seeds. The risk frontier uses search-cell mean marked P&L and mean maximum drawdown. It treats equal outcomes as equivalent trade-offs.
+- **Paired sweep.** Each seed creates one immutable tape for every search candidate and its baseline. The objective ranks candidates by paired marked or closeout P&L, downside, or drawdown. An optional minimum mean filled volume filters eligibility using absolute variant volume on search seeds. The disjoint holdout evaluates the winner and reports realized volume. The risk frontier compares mean marked or closeout P&L with mean maximum drawdown across all search cells. It treats equal outcomes as equivalent trade-offs.
 - **Uncertainty.** The 95% interval uses 2,000 deterministic bootstrap resamples of the paired differences. Each resample includes one draw per contributing seed. Event studies first aggregate events within a seed, so a busy seed receives the same weight as a quiet contributing seed. The intervals describe variation in the synthetic model. [Paired percentile bootstrap](https://docs.scipy.org/doc/scipy/reference/generated/scipy.stats.bootstrap.html)
 - **Policy attribution.** For every subset of changed settings, the engine replays the same tapes. It allocates the paired difference by averaging each setting's marginal effect over all orders of changes. First and last effects and pair interactions expose where a single-order explanation is sensitive to context. [Shapley value lecture notes](https://www.lamsade.dauphine.fr/~airiau/Teaching/CoopGames/2011/coopgames-7%5B8up%5D.pdf)
 - **Event study.** Trigger eligibility uses the tape at the event and keeps the first event when windows overlap. Full windows remove horizon-dependent sample changes inside a study. P&L is relative to the snapshot immediately before the trigger. Reference prices are relative to the event, optionally aligned to incoming direction or jump sign.
@@ -66,7 +85,7 @@ The simulator marks a position at the last valid midpoint, applies the configure
 
 - [Nasdaq Equity 4, Rule 4757](https://listingcenter.nasdaq.com/rulebook/nasdaq/rules/nasdaq-equity-4) describes Nasdaq's price/display/time execution priority. The lab models the visible-order case.
 - [Glosten and Milgrom, 1985](https://business.columbia.edu/faculty/research/bid-ask-and-transaction-prices-specialist-market-heterogeneously-informed-traders) connects informed flow and the bid-ask spread. The lab uses a stylized directional-flow mechanism.
-- [Avellaneda and Stoikov, 2008](https://math.nyu.edu/inmemoriam/avellaneda/HighFrequencyTrading.pdf) motivates inventory-sensitive quotes. The lab implements a bounded linear heuristic.
+- [Avellaneda and Stoikov, 2008](https://math.nyu.edu/inmemoriam/avellaneda/HighFrequencyTrading.pdf) motivates inventory-sensitive quotes and an exponential intensity model for fills.
 - [SEC Rule 605 FAQ](https://www.sec.gov/rules-regulations/staff-guidance/trading-markets-frequently-asked-questions/frequently-asked-questions-rule-605-regulation-nms) is a reference for comparing execution price against a later midpoint. The lab uses a two-second horizon and its own synthetic reference.
 - [ABIDES, Byrd et al.](https://arxiv.org/abs/1904.12066) describes a higher-fidelity agent-based simulation with discrete events and configurable latency.
 

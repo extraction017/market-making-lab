@@ -1,12 +1,24 @@
 package lab;
 
+import java.lang.annotation.ElementType;
+import java.lang.annotation.Retention;
+import java.lang.annotation.RetentionPolicy;
+import java.lang.annotation.Target;
 import java.lang.reflect.RecordComponent;
 
 final class Json {
-    private static final ClassValue<RecordComponent[]> RECORD_FIELDS = new ClassValue<>() {
+    @Retention(RetentionPolicy.RUNTIME)
+    @Target(ElementType.RECORD_COMPONENT)
+    @interface OmitIfNull {}
+
+    private record Field(RecordComponent component, boolean omitIfNull) {}
+
+    private static final ClassValue<Field[]> RECORD_FIELDS = new ClassValue<>() {
         @Override
-        protected RecordComponent[] computeValue(Class<?> type) {
-            return type.getRecordComponents();
+        protected Field[] computeValue(Class<?> type) {
+            return java.util.Arrays.stream(type.getRecordComponents())
+                    .map(component -> new Field(component, component.isAnnotationPresent(OmitIfNull.class)))
+                    .toArray(Field[]::new);
         }
     };
 
@@ -44,18 +56,18 @@ final class Json {
 
     private static void writeRecord(Record value, StringBuilder out) {
         out.append('{');
-        RecordComponent[] fields = RECORD_FIELDS.get(value.getClass());
-        for (int i = 0; i < fields.length; i++) {
-            if (i > 0) {
-                out.append(',');
-            }
-            var field = fields[i];
-            quote(field.getName(), out);
-            out.append(':');
+        boolean first = true;
+        for (var field : RECORD_FIELDS.get(value.getClass())) {
             try {
-                write(field.getAccessor().invoke(value), out);
+                var member = field.component().getAccessor().invoke(value);
+                if (member == null && field.omitIfNull()) continue;
+                if (!first) out.append(',');
+                first = false;
+                quote(field.component().getName(), out);
+                out.append(':');
+                write(member, out);
             } catch (ReflectiveOperationException e) {
-                throw new IllegalStateException("Cannot serialize " + field.getName(), e);
+                throw new IllegalStateException("Cannot serialize " + field.component().getName(), e);
             }
         }
         out.append('}');

@@ -24,6 +24,9 @@
 .research-source dl > div { display: flex; flex-wrap: wrap; gap: 4px 12px; justify-content: space-between; }
 .research-source dt { font-size: 11px; color: var(--muted); }
 .research-source dd { margin: 0; font-family: var(--mono); color: var(--ink); }
+.research-source-actions { display: flex; margin-top: 9px; }
+.research-details > .section-switch { margin-bottom: 0; }
+.research-details .panel { border: 0; }
 .axis-grid, .search-fields { padding: 0; border: 0; margin: 0; min-width: 0; display: grid; gap: 11px; }
 .axis-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .axis-editor {
@@ -119,6 +122,7 @@
 .matrix-cell.down { background: color-mix(in srgb, var(--negative-cell) calc(18% + 82% * var(--intensity)), var(--research-surface)); }
 .matrix-cell[aria-pressed=true] { border-color: var(--accent-strong); box-shadow: inset 0 0 0 1px var(--accent-strong); }
 .matrix-cell:hover { border-color: var(--accent); }
+.matrix-cell.below-volume { border-style: dashed; border-color: var(--muted); }
 .matrix-cell i, .matrix-winner i { width: 5px; height: 5px; border-radius: 50%; background: var(--research-accent); }
 .matrix-cell i { position: absolute; top: 3px; right: 3px; }
 .matrix-key { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font: 10px var(--mono); color: var(--muted); margin: 11px 0 7px; }

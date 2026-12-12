@@ -1,9 +1,9 @@
-import { setupParams, type Config, type Scenario, type Setup } from '../model'
+import { preset, setupParams, type Config, type Scenario, type Setup } from '../model'
 import { type MarketProgram } from '../market/program'
 
-export type Parameter = 'SPREAD' | 'LATENCY' | 'SKEW' | 'FEE' | 'SIZE' | 'POSITION_LIMIT' | 'REPRICE' | 'MAX_AGE' | 'ADAPTATION'
-export type Objective = 'MEAN_PNL' | 'LOWER_TAIL' | 'DRAWDOWN'
-export type Metric = 'pnl' | 'drawdown' | 'volume' | 'peakInventory' | 'markout'
+export type Parameter = 'SPREAD' | 'LATENCY' | 'SKEW' | 'FEE' | 'SIZE' | 'POSITION_LIMIT' | 'REPRICE' | 'MAX_AGE' | 'ADAPTATION' | 'INVENTORY_RISK'
+export type Objective = 'MEAN_PNL' | 'LOWER_TAIL' | 'DRAWDOWN' | 'MEAN_CLOSEOUT' | 'LOWER_TAIL_CLOSEOUT'
+export type Metric = 'pnl' | 'closeoutPnl' | 'residualUnits' | 'drawdown' | 'volume' | 'peakInventory' | 'markout'
 
 export interface Axis {
   parameter: Parameter
@@ -18,6 +18,7 @@ export interface Plan {
   searchCount: number
   holdoutCount: number
   objective: Objective
+  minMeanVolume: number
 }
 
 export interface Distribution {
@@ -42,10 +43,14 @@ export interface Observation {
   execution: number
   revaluation: number
   fees: number
+  closeoutPnl: number
+  residualUnits: number
 }
 
 export interface Summary {
   pnl: Distribution
+  closeoutPnl: Distribution
+  residualUnits: Distribution
   drawdown: Distribution
   volume: Distribution
   peakInventory: Distribution
@@ -64,6 +69,8 @@ export interface Cell {
   config: Config
   search: Summary
   variants: Observation[]
+  meanVolume: number
+  eligible: boolean
 }
 
 export interface ResearchResult {
@@ -74,12 +81,15 @@ export interface ResearchResult {
   cells: Cell[]
   selected: Cell
   frontier: FrontierPoint[]
+  closeoutFrontier: FrontierPoint[]
   holdout: {
     firstSeed: number
     baselines: Observation[]
     variants: Observation[]
     summary: Summary
     meanPnlInterval: { low: number; high: number }
+    meanCloseoutInterval: { low: number; high: number }
+    meanVolume: number
   }
 }
 
@@ -104,16 +114,21 @@ export const parameters: Record<Parameter, { label: string; unit: string; min: n
   REPRICE: { label: 'Reprice threshold', unit: 'ticks', min: 1, max: 10, end: 5, step: 1 },
   MAX_AGE: { label: 'Max quote age', unit: 'ms', min: 0, max: 5000, end: 2000, step: 500 },
   ADAPTATION: { label: 'Signal rule', unit: '', min: 0, max: 3, end: 3, step: 1 },
+  INVENTORY_RISK: { label: 'Inventory control risk', unit: '', min: 0, max: 10, end: 10, step: 2 },
 }
 
 export const objectives: Record<Objective, string> = {
   MEAN_PNL: 'Highest mean P&L difference',
   LOWER_TAIL: 'Highest worst-decile P&L difference',
   DRAWDOWN: 'Lowest mean drawdown',
+  MEAN_CLOSEOUT: 'Highest mean closeout P&L difference',
+  LOWER_TAIL_CLOSEOUT: 'Highest worst-decile closeout P&L difference',
 }
 
 export const metrics: Record<Metric, { label: string; unit: string }> = {
   pnl: { label: 'P&L', unit: 'tick × unit' },
+  closeoutPnl: { label: 'Closeout P&L', unit: 'tick × unit' },
+  residualUnits: { label: 'Residual after closeout', unit: 'units' },
   drawdown: { label: 'Max drawdown', unit: 'tick × unit' },
   volume: { label: 'Filled volume', unit: 'units' },
   peakInventory: { label: 'Peak inventory', unit: 'units' },
@@ -126,7 +141,24 @@ export function defaultAxis(parameter: Parameter): Axis {
 }
 
 export function defaultPlan(): Plan {
-  return { x: defaultAxis('SPREAD'), y: defaultAxis('LATENCY'), searchCount: 24, holdoutCount: 24, objective: 'MEAN_PNL' }
+  return { x: defaultAxis('SPREAD'), y: defaultAxis('LATENCY'), searchCount: 24, holdoutCount: 24, objective: 'MEAN_PNL', minMeanVolume: 0 }
+}
+
+export function inventoryStudy(): { setup: Setup; plan: Plan } {
+  const setup = preset('INVENTORY')
+  return {
+    setup: {
+      ...setup, a: { ...setup.a, policy: { ...setup.a.policy, positionLimit: 20 } },
+      b: { ...setup.b, skew: 0, policy: { ...setup.b.policy, positionLimit: 20 } },
+    },
+    plan: {
+      ...defaultPlan(), x: defaultAxis('INVENTORY_RISK'), y: { ...defaultAxis('SPREAD'), end: 4 },
+      objective: 'MEAN_CLOSEOUT', minMeanVolume: 70,
+    },
+  }
+}
+export function isCloseoutObjective(objective: Objective) {
+  return objective === 'MEAN_CLOSEOUT' || objective === 'LOWER_TAIL_CLOSEOUT'
 }
 
 export function axisCount(axis: Axis) {
@@ -142,6 +174,7 @@ export function researchUrl(setup: Setup, plan: Plan) {
   params.set('objective', plan.objective)
   params.set('searchCount', String(plan.searchCount))
   params.set('holdoutCount', String(plan.holdoutCount))
+  params.set('minMeanVolume', String(plan.minMeanVolume))
   for (const key of ['x', 'y'] as const) {
     const axis = plan[key]
     params.set(key, axis.parameter)

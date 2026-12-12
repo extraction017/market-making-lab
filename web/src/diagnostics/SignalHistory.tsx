@@ -11,10 +11,13 @@ export function SignalHistory({ data, run, tick, onSeek }: { data: Comparison; r
   const [view, setView] = useState<View>('Quote adjustments')
   const points = data[run].points
   const event = points[tick]
-  const { signal, bid, ask } = event.trace.decision
+  const { signal, bid, ask, control } = event.trace.decision
   const x = points.map(point => point.tick)
   const xLabels = x.map((value, index) => index % 20 === 0 || index === x.length - 1 ? time(value, data.tickMs) : '')
-  const series = view === 'Quote adjustments' ? [
+  const series = view === 'Quote adjustments' && control ? [
+    { name: 'Model bid distance', color: plotColors.baseline, values: points.map(point => point.trace.decision.control?.bidDistance ?? null) },
+    { name: 'Model ask distance', color: plotColors.variant, values: points.map(point => point.trace.decision.control?.askDistance ?? null) },
+  ] : view === 'Quote adjustments' ? [
     { name: 'Quote center shift', color: plotColors.baseline, values: points.map(point => point.trace.decision.signal.centerShift) },
     { name: 'Extra half-spread', color: plotColors.reference, values: points.map(point => point.trace.decision.signal.extraSpread) },
   ] : [
@@ -27,7 +30,7 @@ export function SignalHistory({ data, run, tick, onSeek }: { data: Comparison; r
 
   return <div className="diagnostic-body signal-history">
     <div className="trace-heading">
-      <div><RunLabel run={run} /><strong>{signalNames[data[run].config.policy.adaptiveMode]}</strong></div>
+      <div><RunLabel run={run} /><strong>{control ? 'Finite-horizon inventory control' : signalNames[data[run].config.policy.adaptiveMode]}</strong></div>
       <div className="segmented" role="group" aria-label="Signal chart">
         {(['Quote adjustments', 'Observed tape'] as const).map(item =>
           <button key={item} type="button" aria-pressed={item === view} onClick={() => setView(item)}>{item}</button>)}
@@ -49,6 +52,10 @@ export function SignalHistory({ data, run, tick, onSeek }: { data: Comparison; r
         <dl className="trace-definitions">
           <div><dt>Current reference</dt><dd>{price(event.reference)}</dd></div>
           <div><dt>Starting inventory</dt><dd>{format(event.trace.decision.inventory, 0, true)}</dd></div>
+          {control && <>
+            <div><dt>Position cap</dt><dd>{control.positionLimit} units</dd></div>
+            <div><dt>Time from arrival to final event</dt><dd>{(control.remainingMs / 1000).toFixed(2)} s</dd></div>
+          </>}
           <div><dt>Previous events in window</dt><dd>{signal.events}</dd></div>
           <div><dt>Prior signed units</dt><dd>{format(signal.signedUnits, 0, true)}</dd></div>
           <div><dt>Mean absolute reference move</dt><dd>{format(signal.meanAbsoluteMove, 2)} ticks</dd></div>
@@ -59,10 +66,12 @@ export function SignalHistory({ data, run, tick, onSeek }: { data: Comparison; r
         <dl className="trace-definitions">
           <div><dt>Quote center adjustment</dt><dd>{format(signal.centerShift, 0, true)} ticks</dd></div>
           <div><dt>Extra half-spread</dt><dd>{format(signal.extraSpread, 0, true)} ticks</dd></div>
+          {control && <div><dt>Model bid / ask distance</dt><dd>{format(control.bidDistance, 2)} / {format(control.askDistance, 2)} ticks</dd></div>}
           <div><dt>Target bid / ask</dt><dd>{price(bid)} / {price(ask)}</dd></div>
           <div><dt>Arrival scheduled for</dt><dd>{time(event.trace.decision.dueTick, data.tickMs)}</dd></div>
         </dl>
-        <p>{usesHistory ? 'The configured rule applies prior flow or reference variation to the current quote target.'
+        <p>{control ? 'The model distances precede signal adjustments, linear skew and outward tick rounding.'
+          : usesHistory ? 'The configured rule applies prior flow or reference variation to the current quote target.'
           : 'This rule uses the displayed half-spread and inventory skew.'}</p>
       </section>
     </div>

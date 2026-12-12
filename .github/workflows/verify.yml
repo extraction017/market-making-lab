@@ -51,6 +51,8 @@ jobs:
       - run: ./scripts/test
       - run: npm --prefix web ci
       - run: npm --prefix web run build
+      - run: npm --prefix web exec -- playwright install --with-deps chromium
+      - run: npm --prefix web run test:e2e
       - name: Smoke test HTTP routes
         run: |
           java -cp build/engine lab.Server 3000 &

@@ -2,7 +2,7 @@ import { ArrowDownToLine, ArrowRight } from 'lucide-react'
 import { useState } from 'react'
 import { download } from '../api'
 import { format, type Setup } from '../model'
-import { parameters, resultSetup, type Cell, type FrontierPoint, type ResearchResult } from './model'
+import { isCloseoutObjective, parameters, resultSetup, type Cell, type FrontierPoint, type ResearchResult } from './model'
 
 function isSame(a: { x: number; y: number }, b: { x: number; y: number }) {
   return a.x === b.x && a.y === b.y
@@ -20,13 +20,14 @@ function Axis({ ticks, direction }: { ticks: number[]; direction: 'vertical' | '
   </div>
 }
 
-function Scatter({ result, selected, maximum, onSelect }: {
+function Scatter({ result, frontier, pnlLabel, selected, maximum, onSelect }: {
   result: ResearchResult
+  frontier: FrontierPoint[]
+  pnlLabel: string
   selected: FrontierPoint
   maximum: number
   onSelect: (point: FrontierPoint) => void
 }) {
-  const { frontier } = result
   const minPnl = Math.min(0, ...frontier.map(point => point.meanPnl))
   const maxPnl = Math.max(0, ...frontier.map(point => point.meanPnl))
   const maxDrawdown = Math.max(1, ...frontier.map(point => point.meanDrawdown))
@@ -36,7 +37,7 @@ function Scatter({ result, selected, maximum, onSelect }: {
   const ticks = (low: number, high: number) => [low, (low + high) / 2, high]
 
   return <figure className="frontier-figure">
-    <figcaption>Mean Variant P&L vs. mean max drawdown · tick × unit</figcaption>
+    <figcaption>Mean variant {pnlLabel} vs. mean max drawdown · tick × unit</figcaption>
     <div className="frontier-scatter">
       <Axis ticks={ticks(minPnl - padding, maxPnl + padding)} direction="vertical" />
       <Axis ticks={ticks(0, maxDrawdown * 1.06)} direction="horizontal" />
@@ -46,7 +47,7 @@ function Scatter({ result, selected, maximum, onSelect }: {
         <button type="button" className={'frontier-dot' + (point.efficient ? ' efficient' : '')
           + (point.meanDrawdown > maximum ? ' beyond' : '')}
           key={point.x + '-' + point.y} tabIndex={isSame(point, selected) ? 0 : -1}
-          aria-pressed={isSame(point, selected)} aria-label={label(point, result) + ', mean P&L ' + format(point.meanPnl, 1)
+          aria-pressed={isSame(point, selected)} aria-label={label(point, result) + ', mean ' + pnlLabel + ' ' + format(point.meanPnl, 1)
             + ', drawdown ' + format(point.meanDrawdown, 1)}
           title={label(point, result)} onClick={() => onSelect(point)}
           style={{ left: x(point.meanDrawdown) + '%', bottom: bottom(point.meanPnl) + '%' }} />
@@ -65,10 +66,13 @@ export function RiskFrontier({ result, selected, onSelect, onReplay, replayBusy 
 }) {
   const full = Math.max(1, Math.ceil(Math.max(...result.frontier.map(point => point.meanDrawdown))))
   const [cap, setCap] = useState(full)
+  const [useCloseout, setUseCloseout] = useState(() => isCloseoutObjective(result.design.objective))
   const [efficientOnly, setEfficientOnly] = useState(false)
   const [showAll, setShowAll] = useState(false)
-  const active = result.frontier.find(point => isSame(point, selected))!
-  const eligible = result.frontier.filter(point => point.meanDrawdown <= cap && (!efficientOnly || point.efficient))
+  const frontier = useCloseout ? result.closeoutFrontier : result.frontier
+  const pnlLabel = useCloseout ? 'closeout P&L' : 'marked P&L'
+  const active = frontier.find(point => isSame(point, selected))!
+  const eligible = frontier.filter(point => point.meanDrawdown <= cap && (!efficientOnly || point.efficient))
   const preferred = eligible.reduce<FrontierPoint | null>((best, point) => !best || point.meanPnl > best.meanPnl ? point : best, null)
   const choose = (point: FrontierPoint) => {
     const cell = result.cells.find(item => isSame(item, point))
@@ -76,9 +80,9 @@ export function RiskFrontier({ result, selected, onSelect, onReplay, replayBusy 
   }
 
   function csv() {
-    const rows = result.frontier.map(point => [point.x, point.y, point.meanPnl, point.lowerTailPnl,
+    const rows = frontier.map(point => [point.x, point.y, point.meanPnl, point.lowerTailPnl,
       point.meanDrawdown, point.meanInventory, point.efficient, point.dominators].join(','))
-    download('search-risk-frontier-' + result.design.firstSeed + '.csv',
+    download('search-risk-frontier-' + (useCloseout ? 'closeout-' : 'marked-') + result.design.firstSeed + '.csv',
       ['x,y,mean_pnl,tail_pnl,mean_drawdown,mean_peak_inventory,efficient,dominated_by', ...rows].join('\n'), 'text/csv')
   }
 
@@ -89,7 +93,11 @@ export function RiskFrontier({ result, selected, onSelect, onReplay, replayBusy 
     </div>
     <div className="attribution-body">
       <p className="research-note">An efficient point has no search cell with both at least as much mean P&L and at most as much drawdown, with a strict improvement in one.</p>
-      <Scatter result={result} selected={active} maximum={cap} onSelect={choose} />
+      <div className="segmented" role="group" aria-label="Frontier P&L measure">
+        <button type="button" aria-pressed={!useCloseout} onClick={() => setUseCloseout(false)}>Marked P&L</button>
+        <button type="button" aria-pressed={useCloseout} onClick={() => setUseCloseout(true)}>Closeout P&L</button>
+      </div>
+      <Scatter result={result} frontier={frontier} pnlLabel={pnlLabel} selected={active} maximum={cap} onSelect={choose} />
       <div className="audit-timeline">
         <label htmlFor="frontier-cap">Mean drawdown budget</label>
         <input id="frontier-cap" type="range" min={0} max={full} value={cap} onChange={event => {
@@ -105,7 +113,7 @@ export function RiskFrontier({ result, selected, onSelect, onReplay, replayBusy 
       </div>
       <div className="frontier-focus">
         <div><strong>{label(active, result)}</strong>
-          <p>Mean P&L {format(active.meanPnl, 1, true)} · Mean drawdown {format(active.meanDrawdown, 1)}
+          <p>Mean {pnlLabel} {format(active.meanPnl, 1, true)} · Mean drawdown {format(active.meanDrawdown, 1)}
             {' '}· Worst-decile P&L {format(active.lowerTailPnl, 1, true)} · {active.dominators} dominating cells</p>
         </div>
         <button className="secondary small" disabled={replayBusy}
@@ -122,7 +130,7 @@ export function RiskFrontier({ result, selected, onSelect, onReplay, replayBusy 
         </table>
       </div>
       {eligible.length > 10 && <button className="secondary small" onClick={() => setShowAll(current => !current)}>{showAll ? 'Show first 10' : 'Show all ' + eligible.length}</button>}
-      <p className="research-note">The budget is exploratory and uses search seeds. The holdout report still refers to the original search objective.</p>
+      <p className="research-note">The frontier uses every search cell. The holdout evaluates the winner under the original search objective and volume threshold.</p>
     </div>
   </section>
 }

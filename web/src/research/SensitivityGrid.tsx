@@ -69,13 +69,13 @@ export function SensitivityGrid({ result, selected, metric, onCell, onMetric }: 
               const winner = cell.x === result.selected.x && cell.y === result.selected.y
               const index = row * cellCount + column
               return <td key={cell.x}>
-                <button type="button" className={'matrix-cell ' + tone} style={style}
+                <button type="button" className={'matrix-cell ' + tone + (cell.eligible ? '' : ' below-volume')} style={style}
                   ref={node => { if (node) buttons.current.set(cell, node); else buttons.current.delete(cell) }}
                   tabIndex={index === selectedIndex ? 0 : -1}
                   onKeyDown={event => move(event, index)}
                   aria-pressed={index === selectedIndex}
                   aria-label={label + ', ' + x.label + ' ' + cell.x + ', ' + y.label + ' ' + cell.y
-                    + (winner ? ', selected by search' : '')}
+                    + (winner ? ', selected by search' : '') + (cell.eligible ? '' : ', below minimum volume')}
                   onClick={() => onCell(cell)}>
                   {label}{winner && <i aria-hidden="true" />}
                 </button>
@@ -90,6 +90,7 @@ export function SensitivityGrid({ result, selected, metric, onCell, onMetric }: 
         <span className="matrix-winner"><i /> Selected by search</span>
       </div>
       <p className="research-note"><CircleHelp size={15} /> Colors show the sign of the difference. Lower drawdown or peak inventory can be preferable.</p>
+      {design.minMeanVolume > 0 && <p className="research-note">Dashed cells missed the minimum filled volume. Selected cell mean is {format(selected.meanVolume)} units.</p>}
     </div>
   </section>
 }

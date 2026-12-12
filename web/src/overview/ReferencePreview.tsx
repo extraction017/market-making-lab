@@ -1,8 +1,8 @@
 import { useLayoutEffect, useRef } from 'react'
-import { price, time, type Point } from '../model'
+import { price, time } from '../model'
 
 interface Props {
-  points: Point[]
+  references: number[]
   position: number
   pulse: number | null
   tickMs: number
@@ -11,7 +11,7 @@ interface Props {
   fillPrice: number
 }
 
-export function ReferencePreview({ points, position, pulse, tickMs, endTick, eventTick, fillPrice }: Props) {
+export function ReferencePreview({ references, position, pulse, tickMs, endTick, eventTick, fillPrice }: Props) {
   const ref = useRef<HTMLCanvasElement>(null)
   const drawFrame = useRef<((position: number, pulse: number | null) => void) | null>(null)
   const tick = Math.floor(position)
@@ -28,7 +28,6 @@ export function ReferencePreview({ points, position, pulse, tickMs, endTick, eve
     const trace = style.getPropertyValue('--trace-ink').trim()
     const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)')
     const pad = { left: 47, top: 16, right: 24, bottom: 28 }
-    const references = points.slice(0, endTick + 1).map(point => point.reference)
     const lower = Math.min(fillPrice, ...references) - 2
     const upper = Math.max(fillPrice, ...references) + 2
     const guides = [...new Set([Math.min(...references), Math.max(...references), fillPrice])].sort((a, b) => a - b)
@@ -156,11 +155,11 @@ export function ReferencePreview({ points, position, pulse, tickMs, endTick, eve
     observer.observe(canvas)
     resize()
     return () => { observer.disconnect(); drawFrame.current = null }
-  }, [endTick, eventTick, fillPrice, points, tickMs])
+  }, [endTick, eventTick, fillPrice, references, tickMs])
 
   useLayoutEffect(() => { drawFrame.current?.(position, pulse) }, [position, pulse])
 
   return <canvas ref={ref} className="story-canvas" role="img"
-    aria-label={'Synthetic reference at ' + time(tick, tickMs) + ' is ' + price(points[tick].reference)
+    aria-label={'Synthetic reference at ' + time(tick, tickMs) + ' is ' + price(references[tick])
       + (tick >= eventTick ? '. Maker fill price ' + price(fillPrice) + '.' : '. No maker fill yet.')} />
 }
